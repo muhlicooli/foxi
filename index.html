@@ -199,9 +199,7 @@
 </main>
 
 <script type="module">
-/* Adresse deines Cloudflare Workers (siehe Anleitung), z. B. "https://foxi-ki.DEINNAME.workers.dev" */
-const WORKER_URL = "";
-/* Schwere Bibliotheken werden erst bei Bedarf geladen */
+const WORKER_URL = "https://foxi-ki.similde-mair.workers.dev/";
 const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm";
 const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
 
@@ -351,7 +349,7 @@ function showQuestion(prefix = "") {
     $("dots").appendChild(d);
   }
   $("answer").value = ans[idx] || "";
-  $("nextBtn").textContent = idx === MAX_Q - 1 ? "Auswerten " : "Weiter";
+  $("nextBtn").textContent = idx === MAX_Q - 1 ? "Auswerten" : "Weiter";
   $("nextBtn").disabled = false;
   $("finishBtn").classList.toggle("hidden", idx < 4);   // ab Frage 5 vorzeitig auswerten
   $("status").textContent = "";
@@ -364,16 +362,93 @@ function historyText() {
     `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 220)}`).join("\n");
 }
 
-/* Fragen kommen sofort aus der festen Liste (schnell, keine Doppelungen).
-   Foxi reagiert kurz auf die Antwort, die Auswertung am Ende macht die KI. */
+/* Fragen: Frage 1 ist fest, ab Frage 2 formuliert die KI die nächste Frage passend zur letzten Antwort.
+   Ist die KI zu langsam, nicht erreichbar oder wiederholt sich, nimmt Foxi eine Frage aus der festen Liste. */
 const REACTIONS = ["Cool!", "Spannend!", "Aha, verstehe!", "Super!", "Interessant!", "Danke dir!", "Gut zu wissen!", "Mhm, okay!", "Klasse!"];
+const GEN_TIMEOUT_MS = () => (WORKER_URL ? 8000 : 15000);
+let pendingGen = null;
 
-$("nextBtn").onclick = () => {
+const words = t => new Set(t.toLowerCase().replace(/[^a-zäöüß ]/g, " ").split(/\s+/).filter(w => w.length > 3));
+function tooSimilar(q, asked) {
+  const w = words(q);
+  if (!w.size) return true;
+  return asked.some(a => {
+    const v = words(a); let common = 0;
+    for (const x of w) if (v.has(x)) common++;
+    return common / Math.min(w.size, v.size || 1) > 0.6;
+  });
+}
+function fallbackQuestion() {
+  return FALLBACK.find(q => !tooSimilar(q, qs)) || FALLBACK[Math.min(idx + 1, FALLBACK.length - 1)];
+}
+/* Antwort der KI prüfen: kurze Reaktion + genau eine Frage */
+function parseGenerated(text) {
+  const t = (text || "").replace(/\s+/g, " ").replace(/^["„]|["“]$/g, "").trim();
+  const m = t.match(/^(.{0,60}?[.!]\s+)?([^.!?]{12,170}\?)/);
+  if (!m) return null;
+  const reaction = (m[1] || "").trim();
+  const question = m[2].trim();
+  if (question.length < 15 || tooSimilar(question, qs)) return null;
+  return { reaction, question };
+}
+async function generateQuestion() {
+  const last = idx;                       // Index der gerade beantworteten Frage
+  const feld = FELDER.join(", ");
+  const jobs = WORKER_URL ? "\nBerufe aus dem Magazin:\n" + berufListe() : "\nBerufsfelder im Magazin: " + feld;
+  const messages = [
+    { role: "system", content: COACH_SYSTEM },
+    { role: "user", content:
+      "Bisheriges Gespräch:\n" + qs.slice(0, last + 1).map((q, i) =>
+        `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 200)}`).join("\n") + jobs +
+      "\n\nDenke an einen Ausbildungsberuf, der zu der Person passen könnte. " +
+      "Stelle jetzt EINE neue, kurze Frage (höchstens 15 Wörter, einfache Sprache), die zur letzten Antwort passt " +
+      "und herausfindet, ob dieser Beruf passt. Nenne den Beruf nicht. Wiederhole keine bisherige Frage. " +
+      "Beginne mit einer sehr kurzen, freundlichen Reaktion auf die letzte Antwort (höchstens 5 Wörter). " +
+      "Schreibe nur die Reaktion und die Frage, sonst nichts." }
+  ];
+  let ctl = null;
+  const call = async () => {
+    if (WORKER_URL) {
+      ctl = new AbortController();
+      const r = await fetch(WORKER_URL, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages, max_tokens: 70, temperature: 0.8 }), signal: ctl.signal
+      });
+      if (!r.ok) throw new Error("server " + r.status);
+      return (await r.json()).text;
+    }
+    if (!engine) throw new Error("Modell noch nicht geladen");   // nicht auf den Download warten
+    try { await engine.resetChat(); } catch (e) {}
+    const out = await engine.chat.completions.create({ messages, max_tokens: 70, temperature: 0.8 });
+    return out.choices[0]?.message?.content || "";
+  };
+  let timer;
+  const timeout = new Promise((_, rej) => { timer = setTimeout(() => {
+    try { if (ctl) ctl.abort(); else if (engine) engine.interruptGenerate(); } catch (e) {}
+    rej(new Error("timeout"));
+  }, GEN_TIMEOUT_MS()); });
+  const job = call();
+  pendingGen = job.catch(() => {});
+  try { return parseGenerated(await Promise.race([job, timeout])); }
+  catch (e) { return null; }
+  finally { clearTimeout(timer); }
+}
+
+$("nextBtn").onclick = async () => {
   if (recording || busy) return;
   saveCurrent();
   if (idx >= MAX_Q - 1) { evaluate(); return; }
-  const reaction = REACTIONS[idx % REACTIONS.length];
-  qs.push(FALLBACK[idx + 1]); ans.push("");
+  busy = true;
+  $("nextBtn").disabled = true; $("finishBtn").disabled = true;
+  $("status").textContent = "Foxi überlegt sich die nächste Frage ...";
+  fox.classList.add("thinking");
+  let res = null;
+  try { res = await generateQuestion(); } catch (e) {}
+  fox.classList.remove("thinking");
+  $("finishBtn").disabled = false;
+  busy = false;
+  const reaction = res && res.reaction ? res.reaction : REACTIONS[idx % REACTIONS.length];
+  qs.push(res ? res.question : fallbackQuestion()); ans.push("");
   idx++;
   showQuestion(reaction + " ");
 };
@@ -568,6 +643,7 @@ async function evaluate() {
   fox.classList.add("thinking");
   say("Hmm, ich überlege ganz doll ... ");
 
+  try { if (pendingGen) await pendingGen; } catch (e) {}
   const n = idx + 1;
   const qa = qs.slice(0, n).map((q, i) =>
     `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 220)}`).join("\n\n");
