@@ -385,18 +385,28 @@ function fallbackQuestion() {
   return FALLBACK.find(q => !tooSimilar(q, qs)) || FALLBACK[Math.min(idx + 1, FALLBACK.length - 1)];
 }
 /* Antwort der KI prüfen: kurze Reaktion + genau eine Frage */
-function parseGenerated(text) {
-  const t = (text || "").replace(/\s+/g, " ").replace(/["„“]/g, "").trim();
-  const q = t.lastIndexOf("?");
-  if (q < 0) return null;
-  // Satzanfang der letzten Frage suchen
-  let start = Math.max(t.lastIndexOf(". ", q), t.lastIndexOf("! ", q), t.lastIndexOf("? ", q - 1));
-  start = start < 0 ? 0 : start + 2;
-  let question = t.slice(start, q + 1).trim();
-  let reaction = t.slice(0, start).trim();
-  if (reaction.length > 80) reaction = "";
-  if (question.length < 12 || question.length > 240) return null;
+function parseGenerated(text, answer = "") {
+  const t = (text || "").replace(/["„“]/g, "").trim();
+  let reaction = "", question = "";
+  const mq = t.match(/FRAGE:\s*([^\n]+)/i);
+  const mr = t.match(/REAKTION:\s*([^\n]+)/i);
+  if (mq) { question = mq[1].trim(); reaction = mr ? mr[1].trim() : ""; }
+  else {                                   // Notfall: letzte Frage im Text suchen
+    const flat = t.replace(/\s+/g, " ");
+    const q = flat.lastIndexOf("?");
+    if (q < 0) return null;
+    let st = Math.max(flat.lastIndexOf(". ", q), flat.lastIndexOf("! ", q), flat.lastIndexOf("? ", q - 1));
+    st = st < 0 ? 0 : st + 2;
+    question = flat.slice(st, q + 1).trim();
+  }
+  if (!question.endsWith("?") || question.length < 12 || question.length > 170) return null;
+  if (/^(du (brauchst|bist|magst|willst|hast)|dein|deine)\b/i.test(question)) return null;
   if (tooSimilar(question, qs)) return null;
+  // Reaktion nur behalten, wenn sie kurz ist und sich auf die Antwort bezieht
+  const aw = words(answer);
+  const grounded = [...words(reaction)].some(w => [...aw].some(x => x.slice(0, 5) === w.slice(0, 5)));
+  const bad = /\b(brauchst|kaufen|musst|solltest)\b/i.test(reaction);
+  if (reaction.length > 70 || !/[.!]$/.test(reaction) || !grounded || bad) reaction = "";
   return { reaction, question };
 }
 /* Was ein Berufsberater im jeweiligen Gesprächsschritt klärt (Frage 2 bis 10) */
@@ -422,16 +432,17 @@ async function generateQuestion() {
       " Du sprichst mit einer jungen Person, die eine Ausbildung sucht, und duzt sie. " +
       "Du klingst wie ein freundlicher, erfahrener Berufsberater im persönlichen Gespräch: neugierig, warm, nie wie ein Fragebogen. " +
       "Deine Fragen sind offen und kurz (höchstens 18 Wörter), in einfacher Sprache. " +
-      "Du greifst immer etwas aus der letzten Antwort auf. " +
+      "Du greifst, wenn es passt, ein Stichwort aus der letzten Antwort auf. " +
       "Du nennst in den Fragen keine konkreten Berufe und machst keine Berufsvorschläge, das kommt erst am Ende." },
     { role: "user", content:
       "Bisheriges Gespräch:\n" + qs.slice(0, last + 1).map((q, i) =>
         `Berater: ${q}\nPerson: ${(ans[i] || "(keine Angabe)").slice(0, 200)}`).join("\n") + jobs +
       "\n\nDas ist Frage " + (last + 2) + " von 10. Ziel dieser Frage: " + thema +
-      "\nBeispiel für den Stil (formuliere in eigenen Worten und passe sie an die letzte Antwort an): " + beispiel +
-      "\nBeginne mit einer sehr kurzen Reaktion auf die letzte Antwort als vollständiger, richtiger deutscher Satz (höchstens 8 Wörter, zum Beispiel: Mathe magst du also, das klingt spannend!). " +
-      "Stelle dann genau EINE Frage in korrektem, natürlichem Deutsch. Wiederhole keine bisherige Frage. " +
-      "Schreibe nur die Reaktion und die Frage, sonst nichts." }
+      "\nBeispielfrage: " + beispiel +
+      "\nAntworte genau in diesem Format:\nREAKTION: <ein kurzer, freundlicher Satz mit höchstens 8 Wörtern, der nur aufgreift, was die Person gesagt hat, zum Beispiel: Lesen magst du also, das klingt schön!>\nFRAGE: <eine Frage>\n" +
+      "Regeln: Die Reaktion wiederholt nur Dinge aus der letzten Antwort und behauptet nichts Neues über die Person. " +
+      "Die Frage nutzt die Beispielfrage fast wörtlich, höchstens mit einem Stichwort aus der letzten Antwort. " +
+      "Beides in einfachem, korrektem Deutsch. Die Frage endet mit einem Fragezeichen. Wiederhole keine bisherige Frage." }
   ];
   let ctl = null;
   const call = async () => {
@@ -439,7 +450,7 @@ async function generateQuestion() {
       ctl = new AbortController();
       const r = await fetch(WORKER_URL, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, max_tokens: 80, temperature: 0.5, big: true }), signal: ctl.signal
+        body: JSON.stringify({ messages, max_tokens: 110, temperature: 0.5, big: true }), signal: ctl.signal
       });
       if (!r.ok) {
         let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
@@ -449,7 +460,7 @@ async function generateQuestion() {
     }
     if (!engine) throw new Error("Modell noch nicht geladen");   // nicht auf den Download warten
     try { await engine.resetChat(); } catch (e) {}
-    const out = await engine.chat.completions.create({ messages, max_tokens: 80, temperature: 0.5 });
+    const out = await engine.chat.completions.create({ messages, max_tokens: 110, temperature: 0.5 });
     return out.choices[0]?.message?.content || "";
   };
   let timer;
@@ -461,7 +472,7 @@ async function generateQuestion() {
   pendingGen = job.catch(() => {});
   try {
     const raw = await Promise.race([job, timeout]);
-    const res = parseGenerated(raw);
+    const res = parseGenerated(raw, ans[last] || "");
     genInfo = res ? "KI-Frage ok" : "KI-Antwort nicht brauchbar: " + JSON.stringify(raw).slice(0, 200);
     return res;
   }
