@@ -5,10 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Foxis Berufe-Check</title>
 <style>
-@font-face { font-family:"Akko Pro"; src:local("Akko Pro"), local("AkkoPro-Regular"), local("Akko Pro Regular"), url("fonts/AkkoPro-Regular.woff2") format("woff2"); font-weight:400; }
-@font-face { font-family:"Akko Pro"; src:local("Akko Pro Bold"), local("AkkoPro-Bold"), url("fonts/AkkoPro-Bold.woff2") format("woff2"); font-weight:700; }
-:root { --head:"Akko Pro","Akko","Source Sans Pro","Source Sans 3","Segoe UI",system-ui,sans-serif; }
-h1,h2,h3,b,strong,button.go,.small b,#progLabel,.firm-title,#result b { font-family:var(--head); }
+:root { --head:"Source Sans Pro","Source Sans 3","Segoe UI",system-ui,sans-serif; --body:"Source Sans Pro","Source Sans 3","Segoe UI",system-ui,-apple-system,sans-serif; }
 
   :root {
     color-scheme: light;
@@ -23,7 +20,7 @@ h1,h2,h3,b,strong,button.go,.small b,#progLabel,.firm-title,#result b { font-fam
   html { font-size: 18px; }
   body {
     margin:0; min-height:100vh; color:var(--ink); background:#fff;
-    font-family:"Source Sans Pro","Source Sans 3","Segoe UI",system-ui,-apple-system,sans-serif;
+    font-family:var(--body);
     line-height:1.5;
   }
   .topbar { height:8px; background:linear-gradient(90deg,var(--navy),var(--teal),var(--lime)); }
@@ -157,9 +154,9 @@ h1,h2,h3,b,strong,button.go,.small b,#progLabel,.firm-title,#result b { font-fam
 
   <!-- Start / Laden -->
   <section id="start" class="panel">
-    <p class="muted">Alles läuft in deinem Browser, es werden keine Antworten an einen Server geschickt. Beim allerersten Start lädt Foxi sein Gehirn herunter (ca. 1,2 GB). Danach geht es viel schneller.</p>
-    <p class="muted">Am besten mit Chrome oder Edge am Computer.</p>
-    <p id="gpuWarn" class="warn hidden">Dein Browser kann kein WebGPU. Bitte nutze aktuelles Chrome oder Edge am Computer.</p>
+    <p class="muted">Foxi stellt dir bis zu 10 kurze Fragen. Du kannst tippen oder sprechen. Für die Auswertung werden deine Antworten an einen KI-Dienst geschickt (Cloudflare Workers AI). Bitte gib keine Namen oder privaten Daten an.</p>
+    <p class="muted">Die Spracheingabe lädt beim ersten Mal ca. 350 MB und braucht Chrome oder Edge am Computer. Tippen geht überall.</p>
+    <p id="gpuWarn" class="warn hidden">Dein Browser kann kein WebGPU, und es ist kein KI-Server eingerichtet. Bitte nutze aktuelles Chrome oder Edge am Computer.</p>
     <div class="row">
       <label for="region" class="muted">Wo suchst du eine Ausbildung?</label>
       <select id="region"></select>
@@ -204,8 +201,11 @@ h1,h2,h3,b,strong,button.go,.small b,#progLabel,.firm-title,#result b { font-fam
 </main>
 
 <script type="module">
-import * as webllm from "https://esm.run/@mlc-ai/web-llm";
-import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
+/* Adresse deines Cloudflare Workers (siehe Anleitung), z. B. "https://foxi-ki.DEINNAME.workers.dev" */
+const WORKER_URL = "";
+/* Schwere Bibliotheken werden erst bei Bedarf geladen */
+const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm";
+const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
 
 const $ = id => document.getElementById(id);
 const fox = $("fox");
@@ -321,47 +321,38 @@ $("muteBtn").onclick = () => {
 if (!synth) $("muteBtn").textContent = "Keine Sprachausgabe";
 
 say("Hallo, ich bin Foxi! Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
-if (!navigator.gpu) $("gpuWarn").classList.remove("hidden");
+if (!navigator.gpu && !WORKER_URL) $("gpuWarn").classList.remove("hidden");
 
 /* ---------- Modelle laden ---------- */
-$("startBtn").onclick = async () => {
-  if (!navigator.gpu || !dataOk) return;
-  $("startBtn").disabled = true;
-  $("loadBox").classList.remove("hidden");
-  say("Moment, ich spitze meine Ohren und hole mein Gehirn! Beim ersten Mal dauert das etwas.");
-  fox.classList.add("thinking");
-  try {
-    $("loadLabel").textContent = "Lade Sprachmodell (1/2) ...";
-    engine = await webllm.CreateMLCEngine(LLM_ID, {
-      initProgressCallback: p => {
-        $("loadBar").value = Math.round(p.progress * 100);
-        $("loadLabel").textContent = "Gehirn (1/2): " + p.text;
-      }
-    });
-    $("loadBar").value = 0;
-    $("loadLabel").textContent = "Lade Spracherkennung (2/2) ...";
-    const asr = ASR_MODELS[$("asrModel").value];
-    transcriber = await pipeline("automatic-speech-recognition", asr.id, {
-      device: "webgpu",
-      dtype: asr.dtype,
-      progress_callback: p => {
-        if (p.status === "progress") {
-          $("loadBar").value = Math.round(p.progress);
-          $("loadLabel").textContent = "Ohren (2/2): " + (p.file || "");
-        }
-      }
-    });
-    fox.classList.remove("thinking");
-    $("start").classList.add("hidden");
-    $("game").classList.remove("hidden");
-    startGame();
-  } catch (e) {
-    fox.classList.remove("thinking");
-    say("Oje, da ist etwas schiefgegangen. ");
-    $("loadLabel").innerHTML = '<span class="warn">Fehler beim Laden: ' + e.message + '</span>';
-    $("startBtn").disabled = false;
-  }
+$("startBtn").onclick = () => {
+  if (!dataOk || (!navigator.gpu && !WORKER_URL)) return;
+  stopSpeaking();
+  $("start").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  startGame();
 };
+
+/* ---------- Modelle bei Bedarf laden ---------- */
+async function getTranscriber(onStatus) {
+  if (transcriber) return transcriber;
+  if (!navigator.gpu) throw new Error("Spracheingabe braucht WebGPU. Bitte tippe deine Antwort.");
+  const { pipeline } = await import(TRANSFORMERS_URL);
+  const asr = ASR_MODELS[$("asrModel").value];
+  transcriber = await pipeline("automatic-speech-recognition", asr.id, {
+    device: "webgpu", dtype: asr.dtype,
+    progress_callback: p => { if (p.status === "progress") onStatus("Lade Spracherkennung ... " + Math.round(p.progress) + " %"); }
+  });
+  return transcriber;
+}
+async function getEngine(onStatus) {
+  if (engine) return engine;
+  if (!navigator.gpu) throw new Error("Kein WebGPU auf diesem Gerät.");
+  const webllm = await import(WEBLLM_URL);
+  engine = await webllm.CreateMLCEngine(LLM_ID, {
+    initProgressCallback: p => onStatus("Lade Sprachmodell ... " + Math.round(p.progress * 100) + " %")
+  });
+  return engine;
+}
 
 /* ---------- Spielablauf: Coach stellt die Fragen ---------- */
 function startGame() {
@@ -427,7 +418,7 @@ $("recBtn").onclick = async () => {
       };
       recorder.start();
       recording = true;
-      $("recBtn").textContent = "⏹ Fertig!";
+      $("recBtn").textContent = "Fertig!";
       $("recBtn").classList.add("on");
       $("status").textContent = "Ich höre zu ... ";
     } catch (e) {
@@ -462,7 +453,9 @@ async function transcribe(blob) {
     }
     const gain = 0.95 / peak;
     for (let i = 0; i < audio.length; i++) audio[i] *= gain;
-    const out = await transcriber(audio, {
+    const tr = await getTranscriber(t => { $("status").textContent = t; });
+    $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ";
+    const out = await tr(audio, {
       language: "german", task: "transcribe",
       chunk_length_s: 30, stride_length_s: 5,
       num_beams: 3, temperature: 0, return_timestamps: false
@@ -585,13 +578,26 @@ async function evaluate() {
   ];
 
   let full = "";
-  try {
+  const viaServer = async () => {
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 60000);
+    try {
+      const r = await fetch(WORKER_URL, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages, max_tokens: 550, temperature: 0.6 }), signal: ctl.signal
+      });
+      if (!r.ok) throw new Error("Server antwortet mit Fehler " + r.status);
+      const j = await r.json();
+      if (!j.text) throw new Error("Leere Antwort vom Server");
+      full = j.text; $("result").textContent = full;
+    } finally { clearTimeout(to); }
+  };
+  const viaLocal = async () => {
     const run = async () => {
       full = "";
-      try { await engine.resetChat(); } catch (e) {}
-      const stream = await engine.chat.completions.create({
-        messages, stream: true, max_tokens: 550, temperature: 0.6
-      });
+      const en = await getEngine(t => { $("result").textContent = t; });
+      try { await en.resetChat(); } catch (e) {}
+      const stream = await en.chat.completions.create({ messages, stream: true, max_tokens: 550, temperature: 0.6 });
       for await (const chunk of stream) {
         const d = chunk.choices[0]?.delta?.content;
         if (d) { full += d; $("result").textContent = full; }
@@ -599,11 +605,22 @@ async function evaluate() {
     };
     try { await run(); }
     catch (e) {
-      // Das Sprachmodell wurde im Browser freigegeben ("disposed"): einmal neu laden und wiederholen
-      $("result").textContent = "Einen Moment, ich wecke mein Gehirn noch einmal auf ... ";
+      if (!/dispos/i.test(e.message)) throw e;
       try { await engine.unload(); } catch (e2) {}
-      engine = await webllm.CreateMLCEngine(LLM_ID, { initProgressCallback: () => {} });
+      engine = null;
       await run();
+    }
+  };
+  try {
+    if (WORKER_URL) {
+      try { await viaServer(); }
+      catch (e) {
+        if (!navigator.gpu) throw e;
+        $("result").textContent = "Der Server antwortet nicht, ich versuche es direkt auf deinem Gerät ...";
+        await viaLocal();
+      }
+    } else {
+      await viaLocal();
     }
     // Betriebe aus dem Magazin zu den Top-3-Berufen anhängen
     const iTop = full.search(/TOP\s*3/i);
