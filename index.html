@@ -146,7 +146,6 @@
       <div class="tools">
         <button id="replayBtn" class="small">🔁 Nochmal vorlesen</button>
         <button id="muteBtn" class="small">🔊 Foxi spricht</button>
-        <select id="voiceSel" aria-label="Foxis Stimme" style="padding:5px 10px;font-size:.85rem;border-radius:18px;max-width:230px"></select>
       </div>
     </div>
   </div>
@@ -284,16 +283,7 @@ function score(v) {
 function pickVoice() {
   if (!synth) return;
   const de = germanVoices().sort((a, b) => score(b) - score(a));
-  const sel = $("voiceSel");
-  if (sel) {
-    const keep = chosenVoiceName || localStorageGet("foxiVoice");
-    sel.innerHTML = de.length
-      ? de.map(v => `<option value="${v.name}">${v.name}${MALE_HINTS.test(v.name) ? " (männlich)" : FEMALE_HINTS.test(v.name) ? " (weiblich)" : ""}</option>`).join("")
-      : '<option value="">Keine deutsche Stimme gefunden</option>';
-    if (keep && de.some(v => v.name === keep)) sel.value = keep;
-  }
-  const want = (sel && sel.value) || "";
-  germanVoice = de.find(v => v.name === want) || de[0] || null;
+  germanVoice = de[0] || null;
 }
 function localStorageGet(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
 function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -316,7 +306,6 @@ function say(text, withVoice = false) {
   $("bubbleText").textContent = text;
   if (withVoice) speak(text); else stopSpeaking();
 }
-$("voiceSel").onchange = () => { chosenVoiceName = $("voiceSel").value; localStorageSet("foxiVoice", chosenVoiceName); pickVoice(); speak("Hallo, ich bin Foxi!"); };
 $("replayBtn").onclick = () => speak($("bubbleText").textContent);
 $("muteBtn").onclick = () => {
   if (!synth) return;
