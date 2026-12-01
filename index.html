@@ -85,6 +85,7 @@
              border-radius:var(--r-field); border:1px solid var(--navy-3); background:#fff; color:var(--navy); resize:vertical; }
   textarea:focus { border-color:var(--navy); }
   progress { width:100%; height:12px; accent-color:var(--green); }
+  #bgBox { margin:0 0 14px; padding:10px 14px; background:var(--grey); border-radius:var(--r-field); }
 
   #progLabel { font-weight:700; }
   .dots { display:flex; gap:6px; margin:10px 0 18px; flex-wrap:wrap; }
@@ -145,10 +146,6 @@
     </div>
     <div class="bubble">
       <div id="bubbleText"></div>
-      <div class="tools">
-        <button id="replayBtn" class="small">Nochmal vorlesen</button>
-        <button id="muteBtn" class="small">Foxi spricht</button>
-      </div>
     </div>
   </div>
 
@@ -178,6 +175,7 @@
 
   <!-- Spiel -->
   <section id="game" class="panel hidden">
+    <div id="bgBox" class="hidden"><div id="bgLabel" class="muted"></div><progress id="bgBar" max="100" value="0"></progress></div>
     <div id="progLabel"></div>
     <div id="dots" class="dots"></div>
     <textarea id="answer" placeholder="Tippe deine Antwort oder sprich sie ins Mikrofon ..."></textarea>
@@ -268,57 +266,9 @@ const ASR_MODELS = {
 };
 const LLM_ID = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
 
-/* ---------- Foxi spricht ---------- */
-const synth = window.speechSynthesis;
-let voiceOn = !!synth, germanVoice = null, speakId = 0;
-const MALE_HINTS = /conrad|stefan|killian|jonas|florian|markus|yannick|martin|hans|daniel|reed|male|männlich|thorsten|klaus|jürgen|michael|christoph|max|felix|luca/i;
-const FEMALE_HINTS = /katja|amala|hedda|anna|petra|marlene|vicki|female|weiblich|sabine|google deutsch/i;
-let chosenVoiceName = "";
-function germanVoices() {
-  return synth ? synth.getVoices().filter(v => (v.lang || "").toLowerCase().startsWith("de")) : [];
-}
-function score(v) {
-  let s = 0;
-  if (MALE_HINTS.test(v.name)) s += 10;
-  if (FEMALE_HINTS.test(v.name)) s -= 10;
-  if (v.localService) s += 3;                 // lokale Stimmen: nichts geht übers Netz
-  if (/natural|online|neural/i.test(v.name)) s += 2;
-  return s;
-}
-function pickVoice() {
-  if (!synth) return;
-  const de = germanVoices().sort((a, b) => score(b) - score(a));
-  germanVoice = de[0] || null;
-}
-function localStorageGet(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
-function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
-function stopSpeaking() { speakId++; if (synth) synth.cancel(); fox.classList.remove("talking"); }
-function speak(text) {
-  stopSpeaking();
-  if (!synth || !voiceOn) return;
-  const my = ++speakId;
-  const u = new SpeechSynthesisUtterance(text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ""));
-  u.lang = "de-DE";
-  if (germanVoice) u.voice = germanVoice;
-  u.pitch = 1.12; u.rate = 1.0;   // leicht angehoben: klingt jung, bleibt männlich
-  u.onstart = () => { if (my === speakId) fox.classList.add("talking"); };
-  const end = () => { if (my === speakId) fox.classList.remove("talking"); };
-  u.onend = end; u.onerror = end;
-  synth.speak(u);
-}
-function say(text, withVoice = false) {
-  $("bubbleText").textContent = text;
-  if (withVoice) speak(text); else stopSpeaking();
-}
-$("replayBtn").onclick = () => speak($("bubbleText").textContent);
-$("muteBtn").onclick = () => {
-  if (!synth) return;
-  voiceOn = !voiceOn;
-  $("muteBtn").textContent = voiceOn ? "Foxi spricht" : "Foxi ist leise";
-  if (!voiceOn) stopSpeaking();
-};
-if (!synth) $("muteBtn").textContent = "Keine Sprachausgabe";
+/* ---------- Foxi schreibt nur (keine Sprachausgabe) ---------- */
+function stopSpeaking() {}
+function say(text) { $("bubbleText").textContent = text; }
 
 say("Hallo, ich bin Foxi! Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
 if (!navigator.gpu && !WORKER_URL) $("gpuWarn").classList.remove("hidden");
@@ -330,28 +280,61 @@ $("startBtn").onclick = () => {
   $("start").classList.add("hidden");
   $("game").classList.remove("hidden");
   startGame();
+  preloadAll();
 };
 
-/* ---------- Modelle bei Bedarf laden ---------- */
-async function getTranscriber(onStatus) {
-  if (transcriber) return transcriber;
-  if (!navigator.gpu) throw new Error("Spracheingabe braucht WebGPU. Bitte tippe deine Antwort.");
-  const { pipeline } = await import(TRANSFORMERS_URL);
-  const asr = ASR_MODELS[$("asrModel").value];
-  transcriber = await pipeline("automatic-speech-recognition", asr.id, {
-    device: "webgpu", dtype: asr.dtype,
-    progress_callback: p => { if (p.status === "progress") onStatus("Lade Spracherkennung ... " + Math.round(p.progress) + " %"); }
-  });
-  return transcriber;
+/* ---------- Modelle laden (im Hintergrund, nur einmal) ---------- */
+let asrPromise = null, engPromise = null;
+function bg(text, pct) {
+  $("bgBox").classList.remove("hidden");
+  $("bgLabel").textContent = text;
+  if (pct != null) $("bgBar").value = pct;
 }
-async function getEngine(onStatus) {
-  if (engine) return engine;
-  if (!navigator.gpu) throw new Error("Kein WebGPU auf diesem Gerät.");
-  const webllm = await import(WEBLLM_URL);
-  engine = await webllm.CreateMLCEngine(LLM_ID, {
-    initProgressCallback: p => onStatus("Lade Sprachmodell ... " + Math.round(p.progress * 100) + " %")
-  });
-  return engine;
+function getTranscriber(onStatus = bg) {
+  if (transcriber) return Promise.resolve(transcriber);
+  if (asrPromise) return asrPromise;
+  asrPromise = (async () => {
+    if (!navigator.gpu) throw new Error("Spracheingabe braucht WebGPU. Bitte tippe deine Antwort.");
+    const { pipeline } = await import(TRANSFORMERS_URL);
+    const asr = ASR_MODELS[$("asrModel").value];
+    transcriber = await pipeline("automatic-speech-recognition", asr.id, {
+      device: "webgpu", dtype: asr.dtype,
+      progress_callback: p => { if (p.status === "progress") onStatus("Foxi lernt zuhören ... " + Math.round(p.progress) + " %", p.progress); }
+    });
+    return transcriber;
+  })();
+  asrPromise.catch(() => { asrPromise = null; });
+  return asrPromise;
+}
+function getEngine(onStatus = bg) {
+  if (engine) return Promise.resolve(engine);
+  if (engPromise) return engPromise;
+  engPromise = (async () => {
+    if (!navigator.gpu) throw new Error("Kein WebGPU auf diesem Gerät.");
+    const webllm = await import(WEBLLM_URL);
+    // Safari und manche GPUs kennen kein "shader-f16": dann die f32-Variante des Modells nehmen
+    let id = LLM_ID;
+    try {
+      const ad = await navigator.gpu.requestAdapter();
+      if (ad && !ad.features.has("shader-f16")) id = LLM_ID.replace("q4f16_1", "q4f32_1");
+    } catch (e) {}
+    engine = await webllm.CreateMLCEngine(id, {
+      initProgressCallback: p => onStatus("Foxi holt sein Gehirn ... " + Math.round(p.progress * 100) + " %", p.progress * 100)
+    });
+    return engine;
+  })();
+  engPromise.catch(() => { engPromise = null; });
+  return engPromise;
+}
+/* Beim Start: erst Spracherkennung, dann (falls kein Server eingerichtet ist) das Sprachmodell */
+async function preloadAll() {
+  if (!navigator.gpu) return;
+  try { await getTranscriber(); } catch (e) { bg("Spracheingabe nicht verfügbar, bitte tippe deine Antworten.", 0); }
+  if (!WORKER_URL) {
+    try { await getEngine(); } catch (e) { bg("Das lokale Sprachmodell konnte nicht geladen werden: " + e.message, 0); return; }
+  }
+  bg("Alles bereit.", 100);
+  setTimeout(() => $("bgBox").classList.add("hidden"), 2500);
 }
 
 /* ---------- Spielablauf: Coach stellt die Fragen ---------- */
@@ -453,7 +436,7 @@ async function transcribe(blob) {
     }
     const gain = 0.95 / peak;
     for (let i = 0; i < audio.length; i++) audio[i] *= gain;
-    const tr = await getTranscriber(t => { $("status").textContent = t; });
+    const tr = await getTranscriber();
     $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ";
     const out = await tr(audio, {
       language: "german", task: "transcribe",
@@ -504,6 +487,32 @@ function findBerufe(text) {
   const kept = []; let end = -1;
   for (const h of hits) { if (h.i >= end) { kept.push(h.b); end = h.i + h.len; } }
   return [...new Set(kept)];
+}
+
+const GENERIC = new Set(["kaufmann","kauffrau","fachkraft","fachmann","fachfrau","technologe","technologin","mechaniker","facharbeiter","fachangestellte","fachverkäufer"]);
+const STOP = new Set(["für","und","der","die","das","den","dem","im","in","von","mit","bau","zur","zum"]);
+function stemSet(txt) {
+  return new Set(txt.toLowerCase().replace(/\(m\/w\/d\)|\(w\/m\/d\)/g, " ").replace(/\/[^\s,.;:()]*/g, "")
+    .split(/[^a-zäöüß]+/).filter(w => w.length >= 4 && !STOP.has(w)).map(w => w.slice(0, 6)));
+}
+/* Unscharfe Suche: Berufe, deren Namensteile im Text vorkommen (falls das Modell die Namen nicht wörtlich schreibt) */
+function fuzzyBerufe(text, exclude) {
+  const ts = stemSet(text);
+  const scored = [];
+  for (const b of BERUFE) {
+    if (exclude.includes(b)) continue;
+    const toks = [...stemSet(core(b.n))];
+    if (!toks.length) continue;
+    let got = 0, tot = 0, key = false;
+    for (const t of toks) {
+      const w = GENERIC.has(t) || [...GENERIC].some(g => g.startsWith(t)) ? 0.3 : 1;
+      tot += w;
+      if (ts.has(t)) { got += w; if (w === 1) key = true; }
+    }
+    if (key && got / tot >= 0.6) scored.push({ b, sc: got / tot, n: b.b.length });
+  }
+  scored.sort((x, y) => y.sc - x.sc || y.n - x.n);
+  return scored.map(x => x.b);
 }
 
 function renderFirms(top) {
@@ -595,7 +604,7 @@ async function evaluate() {
   const viaLocal = async () => {
     const run = async () => {
       full = "";
-      const en = await getEngine(t => { $("result").textContent = t; });
+      const en = await getEngine((t, pct) => { $("result").textContent = t; bg(t, pct); });
       try { await en.resetChat(); } catch (e) {}
       const stream = await en.chat.completions.create({ messages, stream: true, max_tokens: 550, temperature: 0.6 });
       for await (const chunk of stream) {
@@ -607,7 +616,7 @@ async function evaluate() {
     catch (e) {
       if (!/dispos/i.test(e.message)) throw e;
       try { await engine.unload(); } catch (e2) {}
-      engine = null;
+      engine = null; engPromise = null;
       await run();
     }
   };
@@ -627,7 +636,8 @@ async function evaluate() {
     const iNext = full.search(/WEITERE PASSENDE/i);
     const topPart = iTop >= 0 ? full.slice(iTop, iNext > iTop ? iNext : undefined) : full;
     let top = findBerufe(topPart).slice(0, 3);
-    if (!top.length) top = findBerufe(full).slice(0, 3);
+    if (top.length < 3) top = [...top, ...findBerufe(full).filter(b => !top.includes(b))].slice(0, 3);
+    if (top.length < 3) top = [...top, ...fuzzyBerufe(topPart || full, top)].slice(0, 3);
     renderFirms(top);
     fox.classList.remove("thinking");
     say("Fertig! Das sind meine Ideen für dich! ", true);
