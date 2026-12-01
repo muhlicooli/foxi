@@ -3,38 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Foxis Berufe-Abenteuer</title>
+<title>Foxis Berufe-Check</title>
 <style>
   :root {
     color-scheme: light;
-    --orange:#f58a1f; --orange-d:#c9650a; --sun:#ffc43d;
-    --green:#3cc77a; --green-d:#239a58;
-    --blue:#4aa8ff; --blue-d:#2477c4;
-    --red:#ff5a5f; --red-d:#c92f35;
-    --ink:#3a2a1c; --cream:#fff8ea;
+    --navy:#003366; --navy-2:#335c85; --navy-3:#b0c4d6; --navy-4:#ccd7e6; --navy-5:#e3ebf5;
+    --green:#56bd66; --green-d:#247929; --green-l:#e4f1e4;
+    --teal:#4ba490; --lime:#afcc7a;
+    --error:#d54048; --error-l:#f7d9da; --warn:#fdc600;
+    --grey:#eff3f6; --ink:#003366;
+    --r-btn:24px; --r-card:18px; --r-field:12px;
   }
   * { box-sizing: border-box; }
+  html { font-size: 18px; }
   body {
-    margin:0; min-height:100vh; color:var(--ink);
-    font-family: "Nunito","Varela Round","Trebuchet MS","Segoe UI",system-ui,sans-serif;
-    background:
-      radial-gradient(circle at 12% 8%, #fff2a8 0 7%, transparent 7.5%),
-      linear-gradient(180deg,#bfe8ff 0%,#e6f6ff 50%,#d5f3c2 100%);
-    background-attachment: fixed;
+    margin:0; min-height:100vh; color:var(--ink); background:#fff;
+    font-family:"Source Sans Pro","Source Sans 3","Segoe UI",system-ui,-apple-system,sans-serif;
+    line-height:1.5;
   }
-  main { position:relative; z-index:1; max-width: 880px; margin:0 auto; padding: 18px 16px 48px; }
-  h1 { text-align:center; margin:4px 0 0; font-size:2.1rem; color:var(--orange-d);
-       text-shadow: 0 3px 0 #fff, 0 5px 0 rgba(0,0,0,.08); }
-  .sub { text-align:center; margin:2px 0 0; font-weight:700; opacity:.75; }
+  .topbar { height:8px; background:linear-gradient(90deg,var(--navy),var(--teal),var(--lime)); }
+  header.site { background:#fff; border-bottom:1px solid var(--navy-4); }
+  header.site .in { max-width:960px; margin:0 auto; padding:16px 20px; }
+  header.site .eyebrow { font-size:.8rem; letter-spacing:.06em; text-transform:uppercase; color:var(--navy-2); font-weight:600; }
+  h1 { margin:2px 0 0; font-size:2rem; line-height:1.15; font-weight:700; color:var(--navy); }
+  .sub { margin:4px 0 0; color:var(--navy-2); }
 
-  .deco span { position:fixed; font-size:2rem; opacity:.55; pointer-events:none; z-index:0;
-               animation: float 6s ease-in-out infinite; }
-  @keyframes float { 0%,100%{ transform:translateY(0) } 50%{ transform:translateY(-12px) } }
+  main { max-width:960px; margin:0 auto; padding:24px 20px 40px; }
 
-  .stage { display:flex; gap:18px; align-items:center; margin-top:14px; }
-  .fox { flex:0 0 190px; }
+  /* Fuchs und Sprechblase */
+  .stage { display:flex; gap:20px; align-items:center; }
+  .fox { flex:0 0 170px; }
   .fox svg { width:100%; height:auto; display:block; overflow:visible; animation: bob 3s ease-in-out infinite; }
-  @keyframes bob { 0%,100%{ transform:translateY(0) } 50%{ transform:translateY(-6px) } }
+  @keyframes bob { 0%,100%{ transform:translateY(0) } 50%{ transform:translateY(-5px) } }
   .eye { transform-box: fill-box; transform-origin: center; animation: blink 4.5s infinite; }
   @keyframes blink { 0%,93%,100%{ transform:scaleY(1) } 96%{ transform:scaleY(.1) } }
   #mouthOpen { opacity:0; transform-box: fill-box; transform-origin: 50% 0; }
@@ -45,64 +45,69 @@
   .ear { transform-box: fill-box; transform-origin: 50% 100%; }
   @keyframes wig { from{ transform:rotate(-3deg) } to{ transform:rotate(3deg) } }
   .thinking svg { animation: think 1.8s ease-in-out infinite; }
-  @keyframes think { 0%,100%{ transform:rotate(-6deg) } 50%{ transform:rotate(6deg) } }
+  @keyframes think { 0%,100%{ transform:rotate(-5deg) } 50%{ transform:rotate(5deg) } }
 
-  .bubble { position:relative; flex:1; background:#fff; border:4px solid var(--orange);
-            border-radius:28px; padding:18px 20px 14px; box-shadow:0 6px 0 rgba(0,0,0,.08); }
-  .bubble::before { content:""; position:absolute; left:-15px; top:44px; width:24px; height:24px;
-                    background:#fff; border-left:4px solid var(--orange); border-bottom:4px solid var(--orange);
-                    transform:rotate(45deg); }
-  #bubbleText { font-size:1.3rem; line-height:1.45; font-weight:700; }
-  .tools { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .bubble { position:relative; flex:1; background:var(--navy-5); border-radius:var(--r-card);
+            padding:20px 24px 16px; box-shadow:0 4px 20px -5px rgba(0,0,0,.25); }
+  .bubble::before { content:""; position:absolute; left:-9px; top:44px; width:20px; height:20px;
+                    background:var(--navy-5); transform:rotate(45deg); }
+  #bubbleText { font-size:1.35rem; line-height:1.4; font-weight:600; }
+  .tools { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
 
-  .panel { background:rgba(255,255,255,.88); border:4px solid #fff; border-radius:28px;
-           padding:20px; margin-top:20px; box-shadow:0 8px 0 rgba(0,0,0,.06); }
+  .panel { background:#fff; border:1px solid var(--navy-4); border-radius:var(--r-card);
+           padding:24px; margin-top:24px; box-shadow:0 4px 20px -5px rgba(0,0,0,.15); }
   .hidden { display:none !important; }
-  .muted { opacity:.75; font-weight:600; }
-  .warn { color:#b42318; font-weight:800; }
+  .muted { color:var(--navy-2); }
+  .warn { color:var(--error); font-weight:700; }
 
-  button { --c:var(--blue); --sh:var(--blue-d);
-           font:inherit; font-weight:800; border:0; border-radius:999px; padding:12px 24px;
-           cursor:pointer; color:#fff; background:var(--c); box-shadow:0 5px 0 var(--sh);
-           transition: transform .08s, box-shadow .08s; }
-  button:hover:not(:disabled) { filter: brightness(1.06); }
-  button:active:not(:disabled) { transform:translateY(4px); box-shadow:0 1px 0 var(--sh); }
+  /* Buttons wie auf ihk.de: Pille, Grün mit dunkelblauer Schrift */
+  button { --c:var(--navy-5); --t:var(--navy); --h:var(--navy-4);
+           font:inherit; font-weight:600; border:0; border-radius:var(--r-btn); padding:12px 26px;
+           cursor:pointer; color:var(--t); background:var(--c);
+           transition: background .15s, box-shadow .15s; }
+  button:hover:not(:disabled) { background:var(--h); }
+  button:focus-visible, select:focus-visible, textarea:focus-visible { outline:3px solid var(--navy); outline-offset:2px; }
   button:disabled { opacity:.5; cursor:not-allowed; }
-  button.go { --c:var(--green); --sh:var(--green-d); font-size:1.15rem; padding:14px 30px; }
-  button.rec { --c:var(--orange); --sh:var(--orange-d); font-size:1.1rem; }
-  button.rec.on { --c:var(--red); --sh:var(--red-d); animation: pulse 1s ease-in-out infinite; }
-  button.small { padding:6px 14px; font-size:.85rem; box-shadow:0 3px 0 var(--sh); --c:#ffb84d; --sh:#d98a12; }
-  @keyframes pulse { 0%,100%{ transform:scale(1) } 50%{ transform:scale(1.06) } }
+  button.go { --c:var(--green); --h:#6fcb7e; font-size:1.05rem; padding:14px 30px; }
+  button.rec { --c:var(--navy); --t:#fff; --h:var(--navy-2); }
+  button.rec.on { --c:var(--error); --h:#c0343c; animation: pulse 1.2s ease-in-out infinite; }
+  button.small { padding:6px 16px; font-size:.85rem; border-radius:18px; --c:#fff; box-shadow:inset 0 0 0 1px var(--navy-3); }
+  button.small:hover:not(:disabled) { background:var(--navy-4); }
+  @keyframes pulse { 0%,100%{ opacity:1 } 50%{ opacity:.75 } }
 
   .row { display:flex; gap:12px; margin-top:16px; flex-wrap:wrap; align-items:center; }
   .spacer { flex:1; }
-  select { font:inherit; font-weight:700; padding:9px 12px; border-radius:14px; border:3px solid #ffd48a; background:#fffdf6; color:var(--ink); max-width:100%; }
+  select { font:inherit; padding:10px 14px; border-radius:var(--r-field); border:1px solid var(--navy-3); background:#fff; color:var(--navy); max-width:100%; }
 
-  textarea { width:100%; min-height:150px; font:inherit; font-size:1.1rem; padding:14px 16px;
-             border-radius:20px; border:4px solid #ffd48a; background:#fffdf6; color:var(--ink); resize:vertical; }
-  textarea:focus { outline:none; border-color:var(--orange); }
-  progress { width:100%; height:18px; accent-color:var(--orange); }
+  textarea { width:100%; min-height:150px; font:inherit; font-size:1.05rem; padding:14px 16px;
+             border-radius:var(--r-field); border:1px solid var(--navy-3); background:#fff; color:var(--navy); resize:vertical; }
+  textarea:focus { border-color:var(--navy); }
+  progress { width:100%; height:12px; accent-color:var(--green); }
 
-  #progLabel { font-weight:800; text-align:center; }
-  .dots { display:flex; gap:7px; justify-content:center; margin:8px 0 16px; flex-wrap:wrap; }
-  .dot { width:22px; height:22px; border-radius:50%; background:#e8e1d2; transition: transform .2s; }
-  .dot.done { background:var(--sun); }
-  .dot.now { background:var(--orange); transform:scale(1.3); }
+  #progLabel { font-weight:700; }
+  .dots { display:flex; gap:6px; margin:10px 0 18px; flex-wrap:wrap; }
+  .dot { width:36px; height:6px; border-radius:3px; background:var(--navy-4); transition: background .2s; }
+  .dot.done { background:var(--teal); }
+  .dot.now { background:var(--navy); }
 
-  #result { white-space:pre-wrap; line-height:1.6; font-size:1.1rem; }
-  h2 { margin:0 0 8px; color:var(--orange-d); }
-  h3 { margin:18px 0 4px; color:var(--orange-d); }
-  .firms { margin-top:6px; padding-top:6px; border-top:3px dashed #ffd48a; }
+  #result { white-space:pre-wrap; line-height:1.6; font-size:1.05rem; }
+  h2 { margin:0 0 10px; color:var(--navy); font-size:1.6rem; }
+  h3 { margin:22px 0 4px; color:var(--navy); font-size:1.2rem; }
+  .firms { margin-top:12px; padding:14px 16px; background:var(--grey); border-radius:var(--r-field);
+           border-left:8px solid var(--green); }
   .firm { margin:4px 0 4px 4px; line-height:1.4; }
-  .firm small { opacity:.7; }
-  .src { margin-top:14px; font-size:.85rem; opacity:.7; font-weight:600; }
+  .firm small { color:var(--navy-2); }
+  .src { margin-top:16px; font-size:.85rem; color:var(--navy-2); }
+
 
   @media (max-width:640px) {
-    .stage { flex-direction:column; gap:22px; }
-    .fox { flex-basis:auto; width:150px; }
-    .bubble::before { left:calc(50% - 12px); top:-15px; border-bottom:none; border-top:4px solid var(--orange); }
+    html { font-size:16px; }
+    .stage { flex-direction:column; gap:22px; align-items:flex-start; }
+    .fox { flex-basis:auto; width:130px; }
+    .bubble::before { left:40px; top:-9px; }
+    .bubble { width:100%; }
     h1 { font-size:1.6rem; }
-    #bubbleText { font-size:1.15rem; }
+    .dot { width:22px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -110,16 +115,15 @@
 </style>
 </head>
 <body>
-<div class="deco" aria-hidden="true">
-  <span style="left:5%;top:30%">⭐</span>
-  <span style="left:90%;top:14%">☁️</span>
-  <span style="left:93%;top:62%">🍂</span>
-  <span style="left:3%;top:76%">🌼</span>
-</div>
+
+<div class="topbar"></div>
+<header class="site"><div class="in">
+  <div class="eyebrow">Berufsorientierung</div>
+  <h1>Foxis Berufe-Check</h1>
+  <p class="sub">Finde heraus, welche Ausbildung zu dir passen könnte.</p>
+</div></header>
 
 <main>
-  <h1>Foxis Berufe-Abenteuer</h1>
-  <p class="sub">Finde heraus, welche Ausbildung zu dir passen könnte!</p>
 
   <div class="stage">
     <div class="fox" id="fox">
@@ -142,6 +146,7 @@
       <div class="tools">
         <button id="replayBtn" class="small">🔁 Nochmal vorlesen</button>
         <button id="muteBtn" class="small">🔊 Foxi spricht</button>
+        <select id="voiceSel" aria-label="Foxis Stimme" style="padding:5px 10px;font-size:.85rem;border-radius:18px;max-width:230px"></select>
       </div>
     </div>
   </div>
@@ -163,7 +168,7 @@
         <option value="base">Schnell (base, ca. 150 MB, ungenauer)</option>
       </select>
     </div>
-    <div class="row"><button id="startBtn" class="go">🚀 Abenteuer starten</button></div>
+    <div class="row"><button id="startBtn" class="go">Los geht’s</button></div>
     <div id="loadBox" class="hidden" style="margin-top:18px">
       <div id="loadLabel" class="muted">Lade ...</div>
       <progress id="loadBar" max="100" value="0"></progress>
@@ -186,11 +191,11 @@
 
   <!-- Ergebnis -->
   <section id="resultCard" class="panel hidden">
-    <h2>🌟 Deine Berufsideen</h2>
+    <h2>Deine Berufsideen</h2>
     <div id="result"></div>
     <div id="firms" class="hidden"></div>
     <div id="src" class="src"></div>
-    <div class="row"><span class="spacer"></span><button id="restartBtn" class="go" disabled>🔄 Nochmal spielen</button></div>
+    <div class="row"><span class="spacer"></span><button id="restartBtn" class="go" disabled>Nochmal von vorn</button></div>
   </section>
 </main>
 
@@ -229,20 +234,6 @@ const COACH_SYSTEM =
   "Du stellst nacheinander maximal 10 kurze Fragen, immer nur eine Frage gleichzeitig. " +
   "Du fragst zunächst nicht nach konkreten Berufen.";
 
-/* Themen, damit die 10 Fragen alles Wichtige abdecken. Frage 1 ist fest. */
-const FIRST_QUESTION = "Welche Schulfächer oder Themen machen dir am meisten Spaß?";
-const TOPICS = [
-  null,
-  "was die Person in ihrer Freizeit am liebsten macht",
-  "ob die Person lieber mit Menschen, mit Technik, mit Zahlen oder kreativ arbeitet",
-  "ob die Person lieber allein oder im Team arbeitet",
-  "wo die Person am liebsten arbeitet: drinnen am Schreibtisch, in einer Werkstatt, draußen oder unterwegs",
-  "welche Stärken Freunde oder Familie an der Person sehen",
-  "ob die Person lieber nach klarem Plan arbeitet oder eigene Ideen entwickelt",
-  "was der Person bei der Arbeit wichtig ist (Geld, sicherer Job, Spaß, etwas Sinnvolles tun)",
-  "was die Person bei der Arbeit gar nicht gern machen würde",
-  "wie für die Person ein richtig guter Arbeitstag aussieht"
-];
 const FALLBACK = [
   FIRST_QUESTION,
   "Was machst du in deiner Freizeit am liebsten?",
@@ -275,11 +266,36 @@ const LLM_ID = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
 /* ---------- Foxi spricht ---------- */
 const synth = window.speechSynthesis;
 let voiceOn = !!synth, germanVoice = null, speakId = 0;
+const MALE_HINTS = /conrad|stefan|killian|jonas|florian|markus|yannick|martin|hans|daniel|reed|male|männlich|thorsten|klaus|jürgen|michael|christoph|max|felix|luca/i;
+const FEMALE_HINTS = /katja|amala|hedda|anna|petra|marlene|vicki|female|weiblich|sabine|google deutsch/i;
+let chosenVoiceName = "";
+function germanVoices() {
+  return synth ? synth.getVoices().filter(v => (v.lang || "").toLowerCase().startsWith("de")) : [];
+}
+function score(v) {
+  let s = 0;
+  if (MALE_HINTS.test(v.name)) s += 10;
+  if (FEMALE_HINTS.test(v.name)) s -= 10;
+  if (v.localService) s += 3;                 // lokale Stimmen: nichts geht übers Netz
+  if (/natural|online|neural/i.test(v.name)) s += 2;
+  return s;
+}
 function pickVoice() {
   if (!synth) return;
-  const de = synth.getVoices().filter(v => (v.lang || "").toLowerCase().startsWith("de"));
-  germanVoice = de.find(v => v.localService) || de[0] || null; // lokale Stimmen bevorzugen
+  const de = germanVoices().sort((a, b) => score(b) - score(a));
+  const sel = $("voiceSel");
+  if (sel) {
+    const keep = chosenVoiceName || localStorageGet("foxiVoice");
+    sel.innerHTML = de.length
+      ? de.map(v => `<option value="${v.name}">${v.name}${MALE_HINTS.test(v.name) ? " (männlich)" : FEMALE_HINTS.test(v.name) ? " (weiblich)" : ""}</option>`).join("")
+      : '<option value="">Keine deutsche Stimme gefunden</option>';
+    if (keep && de.some(v => v.name === keep)) sel.value = keep;
+  }
+  const want = (sel && sel.value) || "";
+  germanVoice = de.find(v => v.name === want) || de[0] || null;
 }
+function localStorageGet(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
 function stopSpeaking() { speakId++; if (synth) synth.cancel(); fox.classList.remove("talking"); }
 function speak(text) {
@@ -289,7 +305,7 @@ function speak(text) {
   const u = new SpeechSynthesisUtterance(text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ""));
   u.lang = "de-DE";
   if (germanVoice) u.voice = germanVoice;
-  u.pitch = 1.35; u.rate = 0.95;
+  u.pitch = 1.12; u.rate = 1.0;   // leicht angehoben: klingt jung, bleibt männlich
   u.onstart = () => { if (my === speakId) fox.classList.add("talking"); };
   const end = () => { if (my === speakId) fox.classList.remove("talking"); };
   u.onend = end; u.onerror = end;
@@ -299,6 +315,7 @@ function say(text, withVoice = false) {
   $("bubbleText").textContent = text;
   if (withVoice) speak(text); else stopSpeaking();
 }
+$("voiceSel").onchange = () => { chosenVoiceName = $("voiceSel").value; localStorageSet("foxiVoice", chosenVoiceName); pickVoice(); speak("Hallo, ich bin Foxi!"); };
 $("replayBtn").onclick = () => speak($("bubbleText").textContent);
 $("muteBtn").onclick = () => {
   if (!synth) return;
@@ -308,7 +325,7 @@ $("muteBtn").onclick = () => {
 };
 if (!synth) $("muteBtn").textContent = "🔇 Keine Sprachausgabe";
 
-say("Hallo, ich bin Foxi, der Berufe-Fuchs! 🦊 Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
+say("Hallo, ich bin Foxi! 🦊 Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
 if (!navigator.gpu) $("gpuWarn").classList.remove("hidden");
 
 /* ---------- Modelle laden ---------- */
@@ -356,7 +373,7 @@ function startGame() {
   idx = 0; qs = [FIRST_QUESTION]; ans = [""];
   showQuestion();
 }
-function showQuestion() {
+function showQuestion(prefix = "") {
   $("progLabel").textContent = `Frage ${idx + 1} von ${MAX_Q}`;
   $("dots").innerHTML = "";
   for (let i = 0; i < MAX_Q; i++) {
@@ -369,7 +386,7 @@ function showQuestion() {
   $("nextBtn").disabled = false;
   $("finishBtn").classList.toggle("hidden", idx < 4);   // ab Frage 5 vorzeitig auswerten
   $("status").textContent = "";
-  say(qs[idx], true);
+  say(prefix + qs[idx], true);
 }
 function saveCurrent() { ans[idx] = $("answer").value.trim(); }
 
@@ -378,44 +395,18 @@ function historyText() {
     `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 220)}`).join("\n");
 }
 
-async function makeNextQuestion() {
-  const k = idx + 2;                       // Nummer der nächsten Frage
-  const lastAns = (ans[idx] || "").slice(0, 220);
-  const messages = [
-    { role: "system", content: COACH_SYSTEM + ` Du stellst jetzt Frage ${k} von ${MAX_Q}.` },
-    { role: "user", content:
-      "Bisheriger Verlauf:\n" + historyText() + `\nFrage ${idx + 1}: ${qs[idx]}\nAntwort: ${lastAns || "(keine Angabe)"}\n\n` +
-      `Thema der nächsten Frage: ${TOPICS[k - 1]}.\n` +
-      "Stelle genau EINE kurze Frage in einfacher Sprache (höchstens 18 Wörter). " +
-      "Du darfst vorher mit höchstens 4 Wörtern auf die letzte Antwort reagieren (zum Beispiel: „Cool!“). " +
-      "Nenne keine konkreten Berufe. Schreibe nur die Frage, ohne Nummer und ohne Erklärung." }
-  ];
-  try {
-    const r = await engine.chat.completions.create({ messages, max_tokens: 60, temperature: 0.6 });
-    let t = (r.choices[0]?.message?.content || "").trim().replace(/^[„"“”']+|[„"“”']+$/g, "");
-    t = t.replace(/^\s*(Frage\s*\d+\s*[:.\-–]\s*)/i, "").trim();
-    const q = t.indexOf("?");
-    if (q > 0) t = t.slice(0, q + 1);
-    if (t.length >= 8 && t.length <= 220 && t.endsWith("?")) return t;
-  } catch (e) { /* Fallback unten */ }
-  return FALLBACK[k - 1];
-}
+/* Fragen kommen sofort aus der festen Liste (schnell, keine Doppelungen).
+   Foxi reagiert kurz auf die Antwort, die Auswertung am Ende macht die KI. */
+const REACTIONS = ["Cool!", "Spannend!", "Aha, verstehe!", "Super!", "Interessant!", "Danke dir!", "Gut zu wissen!", "Mhm, okay!", "Klasse!"];
 
-$("nextBtn").onclick = async () => {
+$("nextBtn").onclick = () => {
   if (recording || busy) return;
   saveCurrent();
   if (idx >= MAX_Q - 1) { evaluate(); return; }
-  busy = true;
-  $("nextBtn").disabled = true; $("finishBtn").disabled = true;
-  fox.classList.add("thinking");
-  say("Hmm, was frage ich als Nächstes? 🤔");
-  const q = await makeNextQuestion();
-  fox.classList.remove("thinking");
-  qs.push(q); ans.push("");
+  const reaction = REACTIONS[idx % REACTIONS.length];
+  qs.push(FALLBACK[idx + 1]); ans.push("");
   idx++;
-  busy = false;
-  $("finishBtn").disabled = false;
-  showQuestion();
+  showQuestion(reaction + " ");
 };
 $("finishBtn").onclick = () => {
   if (recording || busy) return;
@@ -533,7 +524,7 @@ function renderFirms(top) {
   if (!top.length) { box.classList.add("hidden"); return; }
   const reg = regionSel.value;
   const h = document.createElement("h3");
-  h.textContent = "📍 Hier kannst du dich melden (Praktikum, Schnuppertag, Ausbildung)";
+  h.textContent = "Hier kannst du dich melden (Praktikum, Schnuppertag, Ausbildung)";
   box.appendChild(h);
   const hint = document.createElement("div");
   hint.className = "muted";
