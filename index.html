@@ -367,7 +367,7 @@ function historyText() {
 /* Fragen: Frage 1 ist fest, ab Frage 2 formuliert die KI die nächste Frage passend zur letzten Antwort.
    Ist die KI zu langsam, nicht erreichbar oder wiederholt sich, nimmt Foxi eine Frage aus der festen Liste. */
 const REACTIONS = ["Cool!", "Spannend!", "Aha, verstehe!", "Super!", "Interessant!", "Danke dir!", "Gut zu wissen!", "Mhm, okay!", "Klasse!"];
-const GEN_TIMEOUT_MS = () => (WORKER_URL ? 8000 : 15000);
+const GEN_TIMEOUT_MS = () => (WORKER_URL ? 12000 : 15000);
 let pendingGen = null, genInfo = "";
 const DEBUG = /[?&]debug/.test(location.search);
 
@@ -401,21 +401,21 @@ function parseGenerated(text) {
 }
 /* Was ein Berufsberater im jeweiligen Gesprächsschritt klärt (Frage 2 bis 10) */
 const THEMEN = [
-  "Greife ein Stichwort aus der letzten Antwort auf und frage nach, was genau daran gefällt (vertiefen, Interessen).",
-  "Frage nach einer Stärke: Was gelingt der Person leicht, wofür wird sie gelobt oder um Hilfe gebeten?",
-  "Frage, womit die Person am liebsten zu tun hat: Menschen, Technik und Maschinen, Zahlen und Computer, Natur und Tiere oder Kreatives.",
-  "Frage nach dem Arbeitsumfeld: Büro, Werkstatt, draußen, Küche oder Laden, unterwegs.",
-  "Frage nach der Arbeitsweise: allein oder im Team, Verantwortung übernehmen, nach Plan arbeiten oder eigene Ideen entwickeln.",
-  "Frage nach bisherigen Erfahrungen: Praktikum, Nebenjob, Ehrenamt, Verein oder Hobby, bei dem die Person etwas Praktisches gemacht hat.",
-  "Frage, was der Person bei einem Job wichtig ist: sicherer Job, Geld, Spaß, etwas Sinnvolles, Aufstiegschancen oder feste Arbeitszeiten.",
-  "Frage, was die Person bei der Arbeit auf keinen Fall machen möchte.",
-  "Frage nach Schulabschluss oder Schulform und wann die Person mit einer Ausbildung beginnen möchte."
+  ["Greife ein Stichwort aus der letzten Antwort auf und frage nach, was genau daran gefällt.", "Was gefällt dir an Mathe besonders?"],
+  ["Frage nach einer Stärke der Person.", "Wobei fragen dich andere gern um Hilfe?"],
+  ["Frage, womit die Person am liebsten zu tun hat: mit Menschen, Technik, Zahlen und Computern, Natur und Tieren oder Kreativem.", "Arbeitest du lieber mit Menschen, mit Technik oder mit Zahlen?"],
+  ["Frage nach dem Arbeitsumfeld: Büro, Werkstatt, draußen, Küche, Laden oder unterwegs.", "Wo würdest du am liebsten arbeiten: drinnen, draußen oder unterwegs?"],
+  ["Frage nach der Arbeitsweise: allein oder im Team, nach Plan oder mit eigenen Ideen.", "Arbeitest du lieber allein oder zusammen mit anderen?"],
+  ["Frage nach bisherigen praktischen Erfahrungen: Praktikum, Nebenjob, Verein oder Hobby.", "Hast du schon mal etwas Praktisches gemacht, zum Beispiel in einem Praktikum oder Nebenjob?"],
+  ["Frage, was der Person bei einem Job wichtig ist: sicherer Job, Geld, Spaß, Sinn oder Aufstiegschancen.", "Was ist dir bei deinem späteren Job am wichtigsten?"],
+  ["Frage, was die Person bei der Arbeit auf keinen Fall machen möchte.", "Was würdest du bei der Arbeit auf keinen Fall gern machen?"],
+  ["Frage nach dem Schulabschluss und wann die Ausbildung beginnen soll.", "Welchen Schulabschluss machst du, und wann möchtest du mit der Ausbildung starten?"]
 ];
 async function generateQuestion() {
   const last = idx;                       // Index der gerade beantworteten Frage
-  const thema = THEMEN[Math.min(last, THEMEN.length - 1)];
+  const [thema, beispiel] = THEMEN[Math.min(last, THEMEN.length - 1)];
   const jobs = WORKER_URL
-    ? "\n\nAusbildungsberufe aus dem Magazin (nur zu deiner Orientierung, nenne sie in der Frage nicht):\n" + berufListe()
+    ? "\n\nBerufsfelder im Magazin (nur zu deiner Orientierung, nenne sie nicht): " + FELDER.join(", ")
     : "\n\nBerufsfelder im Magazin (nur zu deiner Orientierung): " + FELDER.join(", ");
   const messages = [
     { role: "system", content: COACH_SYSTEM +
@@ -428,8 +428,9 @@ async function generateQuestion() {
       "Bisheriges Gespräch:\n" + qs.slice(0, last + 1).map((q, i) =>
         `Berater: ${q}\nPerson: ${(ans[i] || "(keine Angabe)").slice(0, 200)}`).join("\n") + jobs +
       "\n\nDas ist Frage " + (last + 2) + " von 10. Ziel dieser Frage: " + thema +
-      "\nBeginne mit einer sehr kurzen, echten Reaktion auf die letzte Antwort (höchstens 8 Wörter, zum Beispiel: Mathe magst du also, das ist spannend!). " +
-      "Stelle dann genau EINE Frage. Wiederhole keine bisherige Frage. " +
+      "\nBeispiel für den Stil (formuliere in eigenen Worten und passe sie an die letzte Antwort an): " + beispiel +
+      "\nBeginne mit einer sehr kurzen Reaktion auf die letzte Antwort als vollständiger, richtiger deutscher Satz (höchstens 8 Wörter, zum Beispiel: Mathe magst du also, das klingt spannend!). " +
+      "Stelle dann genau EINE Frage in korrektem, natürlichem Deutsch. Wiederhole keine bisherige Frage. " +
       "Schreibe nur die Reaktion und die Frage, sonst nichts." }
   ];
   let ctl = null;
@@ -438,7 +439,7 @@ async function generateQuestion() {
       ctl = new AbortController();
       const r = await fetch(WORKER_URL, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, max_tokens: 70, temperature: 0.8 }), signal: ctl.signal
+        body: JSON.stringify({ messages, max_tokens: 80, temperature: 0.5, big: true }), signal: ctl.signal
       });
       if (!r.ok) {
         let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
@@ -448,7 +449,7 @@ async function generateQuestion() {
     }
     if (!engine) throw new Error("Modell noch nicht geladen");   // nicht auf den Download warten
     try { await engine.resetChat(); } catch (e) {}
-    const out = await engine.chat.completions.create({ messages, max_tokens: 70, temperature: 0.8 });
+    const out = await engine.chat.completions.create({ messages, max_tokens: 80, temperature: 0.5 });
     return out.choices[0]?.message?.content || "";
   };
   let timer;
