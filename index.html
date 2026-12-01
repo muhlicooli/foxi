@@ -100,6 +100,8 @@
            border-left:8px solid var(--green); }
   .firm { margin:4px 0 4px 4px; line-height:1.4; }
   .firm small { color:var(--navy-2); }
+  .firm .weblink { color:var(--navy); font-weight:600; white-space:nowrap; text-decoration:underline; }
+  .firm .weblink:hover { color:var(--green-d); }
   .src { margin-top:16px; font-size:.85rem; color:var(--navy-2); }
 
 
@@ -152,13 +154,13 @@
   <!-- Start / Laden -->
   <section id="start" class="panel">
     <p class="muted">Foxi stellt dir bis zu 10 kurze Fragen. Du kannst tippen oder sprechen. Für die Auswertung werden deine Antworten an einen KI-Dienst geschickt (Cloudflare Workers AI). Bitte gib keine Namen oder privaten Daten an.</p>
-    <p class="muted">Die Spracheingabe lädt beim ersten Mal ca. 350 MB und braucht Chrome oder Edge am Computer. Tippen geht überall.</p>
+    <p class="muted" id="micNote">Die Spracheingabe nutzt zuerst die Spracherkennung deines Browsers (dabei verarbeitet Google oder Apple das Audio). Klappt das nicht, lädt sie beim ersten Mal ca. 350 MB und braucht Chrome oder Edge am Computer. Tippen geht überall.</p>
     <p id="gpuWarn" class="warn hidden">Dein Browser kann kein WebGPU, und es ist kein KI-Server eingerichtet. Bitte nutze aktuelles Chrome oder Edge am Computer.</p>
     <div class="row">
       <label for="region" class="muted">Wo suchst du eine Ausbildung?</label>
       <select id="region"></select>
     </div>
-    <div class="row">
+    <div class="row" id="asrRow">
       <label for="asrModel" class="muted">Foxis Ohren:</label>
       <select id="asrModel">
         <option value="small" selected>Gut (small, ca. 350 MB)</option>
@@ -272,6 +274,10 @@ function say(text) { $("bubbleText").textContent = text; }
 
 say("Hallo, ich bin Foxi! Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
 if (!navigator.gpu && !WORKER_URL) $("gpuWarn").classList.remove("hidden");
+if (WORKER_URL) {
+  $("asrRow").classList.add("hidden");
+  $("micNote").textContent = "Die Spracheingabe nutzt zuerst die Spracherkennung deines Browsers (dabei verarbeitet Google oder Apple das Audio), sonst unseren Server. Es wird nichts heruntergeladen. Du kannst auch einfach tippen. Bitte sprich keine Namen oder privaten Daten aus.";
+}
 
 /* ---------- Modelle laden ---------- */
 $("startBtn").onclick = () => {
@@ -328,11 +334,10 @@ function getEngine(onStatus = bg) {
 }
 /* Beim Start: erst Spracherkennung, dann (falls kein Server eingerichtet ist) das Sprachmodell */
 async function preloadAll() {
-  if (!navigator.gpu) return;
-  try { await getTranscriber(); } catch (e) { bg("Spracheingabe nicht verfügbar, bitte tippe deine Antworten.", 0); }
-  if (!WORKER_URL) {
-    try { await getEngine(); } catch (e) { bg("Das lokale Sprachmodell konnte nicht geladen werden: " + e.message, 0); return; }
-  }
+  if (WORKER_URL || !navigator.gpu) return;   // mit Server wird nichts heruntergeladen (schont Handys)
+  // Ohne Server: Spracherkennung des Browsers hat Vorrang, Whisper wird dann erst bei Bedarf geladen
+  if (!SR) { try { await getTranscriber(); } catch (e) { bg("Spracheingabe nicht verfügbar, bitte tippe deine Antworten.", 0); } }
+  try { await getEngine(); } catch (e) { bg("Das lokale Sprachmodell konnte nicht geladen werden: " + e.message, 0); return; }
   bg("Alles bereit.", 100);
   setTimeout(() => $("bgBox").classList.add("hidden"), 2500);
 }
@@ -506,8 +511,57 @@ $("finishBtn").onclick = () => {
 };
 
 /* ---------- Spracheingabe ---------- */
+/* Zuerst die Spracherkennung des Browsers (kostenlos, nichts zum Herunterladen).
+   Klappt sie nicht, wird die Stimme aufgenommen und an den Server bzw. lokal verarbeitet. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let srOff = !SR, srRec = null;
+function recUiOn() {
+  recording = true;
+  $("recBtn").textContent = "Fertig!"; $("recBtn").classList.add("on");
+  $("status").textContent = "Ich höre zu ...";
+}
+function recUiOff() {
+  recording = false;
+  $("recBtn").textContent = "Antwort sprechen"; $("recBtn").classList.remove("on");
+}
+function startSR() {
+  stopSpeaking();
+  const base = $("answer").value.trim();
+  let finalText = "", got = false, err = "";
+  const rec = new SR();
+  srRec = rec;
+  rec.lang = "de-DE"; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
+  rec.onresult = e => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finalText += r[0].transcript + " "; else interim += r[0].transcript;
+    }
+    got = true;
+    $("answer").value = (base + " " + finalText + interim).replace(/\s+/g, " ").trim();
+  };
+  rec.onerror = e => { err = e.error || "unknown"; };
+  rec.onend = () => {
+    srRec = null; recUiOff();
+    if (err === "not-allowed") { $("status").textContent = "Das Mikrofon ist nicht erlaubt. Bitte erlaube es im Browser oder tippe."; return; }
+    if (err === "no-speech" || (!got && err === "aborted")) { $("status").textContent = "Ich habe nichts gehört. Versuch es noch einmal."; return; }
+    if (!got || err === "service-not-allowed" || err === "language-not-supported" || err === "network" || err === "audio-capture") {
+      srOff = true;   // ab jetzt den anderen Weg nehmen
+      $("status").textContent = (WORKER_URL || navigator.gpu)
+        ? "Die Spracherkennung des Browsers klappt hier nicht. Drück noch einmal, dann nehme ich die Stimme anders auf."
+        : "Die Spracherkennung klappt hier nicht. Bitte tippe deine Antwort.";
+      return;
+    }
+    $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern.";
+  };
+  try { rec.start(); recUiOn(); }
+  catch (e) { srOff = true; srRec = null; recUiOff(); $("status").textContent = "Spracherkennung konnte nicht starten. Drück noch einmal."; }
+}
+
 $("recBtn").onclick = async () => {
   if (busy) return;
+  if (srRec) { try { srRec.stop(); } catch (e) {} return; }
+  if (!recording && !srOff) { startSR(); return; }
   if (!recording) {
     stopSpeaking();
     try {
@@ -537,6 +591,34 @@ $("recBtn").onclick = async () => {
   }
 };
 
+function wavBase64(f32) {
+  const n = f32.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const wr = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  wr(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); wr(8, "WAVE"); wr(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wr(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f32[i])) * 32767, true);
+  const bytes = new Uint8Array(buf); let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function transcribeViaServer(audio) {
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const r = await fetch(WORKER_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ audio: wavBase64(audio) }), signal: ctl.signal
+    });
+    if (!r.ok) {
+      let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
+      throw new Error("Fehler " + r.status + (d ? ": " + d : ""));
+    }
+    return ((await r.json()).text || "").trim();
+  } finally { clearTimeout(to); }
+}
+
 async function transcribe(blob) {
   busy = true;
   $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ";
@@ -558,14 +640,26 @@ async function transcribe(blob) {
     }
     const gain = 0.95 / peak;
     for (let i = 0; i < audio.length; i++) audio[i] *= gain;
-    const tr = await getTranscriber();
-    $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ";
-    const out = await tr(audio, {
-      language: "german", task: "transcribe",
-      chunk_length_s: 30, stride_length_s: 5,
-      num_beams: 3, temperature: 0, return_timestamps: false
-    });
-    const text = (out.text || "").trim();
+    let text = "";
+    let done = false;
+    if (WORKER_URL) {
+      try { text = await transcribeViaServer(audio); done = true; }
+      catch (e) {
+        if (!navigator.gpu) throw e;
+        $("status").textContent = "Der Server hört gerade nicht zu, ich versuche es auf deinem Gerät ...";
+      }
+    }
+    if (!done) {
+      const tr = await getTranscriber();
+      $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ";
+      const out = await tr(audio, {
+        language: "german", task: "transcribe",
+        chunk_length_s: 30, stride_length_s: 5,
+        num_beams: 3, temperature: 0, return_timestamps: false
+      });
+      text = (out.text || "").trim();
+    }
+
     $("answer").value = ($("answer").value.trim() + " " + text).trim();
     $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern. ";
   } catch (e) {
@@ -647,7 +741,7 @@ function renderFirms(top) {
   box.appendChild(h);
   const hint = document.createElement("div");
   hint.className = "muted";
-  hint.textContent = "Diese Betriebe bilden laut Magazin aus. Frag dort nach einem Praktikum oder Schnuppertag.";
+  hint.textContent = "Diese Betriebe bilden laut Magazin aus. Über „Website suchen“ kommst du zur Suche nach dem Betrieb. Frag dort nach einem Praktikum oder Schnuppertag.";
   box.appendChild(hint);
   for (const b of top) {
     let list = b.b.filter(x => reg === "alle" || x[4] === reg);
@@ -666,6 +760,12 @@ function renderFirms(top) {
       const s = document.createElement("small");
       s.textContent = `(${[f[1], f[2] + " " + f[3]].filter(Boolean).join(", ")})`;
       d.appendChild(s);
+      const a = document.createElement("a");
+      a.href = "https://www.google.com/search?q=" + encodeURIComponent(f[0] + " " + f[3] + " Ausbildung Praktikum");
+      a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.textContent = " Website suchen";
+      a.className = "weblink";
+      d.appendChild(a);
       wrap.appendChild(d);
     }
     if (list.length > shown.length) {
