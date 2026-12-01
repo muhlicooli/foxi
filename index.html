@@ -199,7 +199,9 @@
 </main>
 
 <script type="module">
-const WORKER_URL = "https://foxi-ki.similde-mair.workers.dev/";
+/* Adresse deines Cloudflare Workers (siehe Anleitung), z. B. "https://foxi-ki.DEINNAME.workers.dev" */
+const WORKER_URL = "https://foxi-ki.similde-mair.workers.dev";
+/* Schwere Bibliotheken werden erst bei Bedarf geladen */
 const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm";
 const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
 
@@ -366,7 +368,8 @@ function historyText() {
    Ist die KI zu langsam, nicht erreichbar oder wiederholt sich, nimmt Foxi eine Frage aus der festen Liste. */
 const REACTIONS = ["Cool!", "Spannend!", "Aha, verstehe!", "Super!", "Interessant!", "Danke dir!", "Gut zu wissen!", "Mhm, okay!", "Klasse!"];
 const GEN_TIMEOUT_MS = () => (WORKER_URL ? 8000 : 15000);
-let pendingGen = null;
+let pendingGen = null, genInfo = "";
+const DEBUG = /[?&]debug/.test(location.search);
 
 const words = t => new Set(t.toLowerCase().replace(/[^a-zäöüß ]/g, " ").split(/\s+/).filter(w => w.length > 3));
 function tooSimilar(q, asked) {
@@ -383,12 +386,17 @@ function fallbackQuestion() {
 }
 /* Antwort der KI prüfen: kurze Reaktion + genau eine Frage */
 function parseGenerated(text) {
-  const t = (text || "").replace(/\s+/g, " ").replace(/^["„]|["“]$/g, "").trim();
-  const m = t.match(/^(.{0,60}?[.!]\s+)?([^.!?]{12,170}\?)/);
-  if (!m) return null;
-  const reaction = (m[1] || "").trim();
-  const question = m[2].trim();
-  if (question.length < 15 || tooSimilar(question, qs)) return null;
+  const t = (text || "").replace(/\s+/g, " ").replace(/["„“]/g, "").trim();
+  const q = t.lastIndexOf("?");
+  if (q < 0) return null;
+  // Satzanfang der letzten Frage suchen
+  let start = Math.max(t.lastIndexOf(". ", q), t.lastIndexOf("! ", q), t.lastIndexOf("? ", q - 1));
+  start = start < 0 ? 0 : start + 2;
+  let question = t.slice(start, q + 1).trim();
+  let reaction = t.slice(0, start).trim();
+  if (reaction.length > 50) reaction = "";
+  if (question.length < 12 || question.length > 220) return null;
+  if (tooSimilar(question, qs)) return null;
   return { reaction, question };
 }
 async function generateQuestion() {
@@ -429,8 +437,13 @@ async function generateQuestion() {
   }, GEN_TIMEOUT_MS()); });
   const job = call();
   pendingGen = job.catch(() => {});
-  try { return parseGenerated(await Promise.race([job, timeout])); }
-  catch (e) { return null; }
+  try {
+    const raw = await Promise.race([job, timeout]);
+    const res = parseGenerated(raw);
+    genInfo = res ? "KI-Frage ok" : "KI-Antwort nicht brauchbar: " + JSON.stringify(raw).slice(0, 200);
+    return res;
+  }
+  catch (e) { genInfo = "KI-Fehler: " + e.message; return null; }
   finally { clearTimeout(timer); }
 }
 
@@ -451,6 +464,7 @@ $("nextBtn").onclick = async () => {
   qs.push(res ? res.question : fallbackQuestion()); ans.push("");
   idx++;
   showQuestion(reaction + " ");
+  if (DEBUG) $("status").textContent = genInfo;
 };
 $("finishBtn").onclick = () => {
   if (recording || busy) return;
