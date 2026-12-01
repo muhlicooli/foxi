@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Foxis Berufe-Check</title>
 <style>
+@font-face { font-family:"Akko Pro"; src:local("Akko Pro"), local("AkkoPro-Regular"), local("Akko Pro Regular"), url("fonts/AkkoPro-Regular.woff2") format("woff2"); font-weight:400; }
+@font-face { font-family:"Akko Pro"; src:local("Akko Pro Bold"), local("AkkoPro-Bold"), url("fonts/AkkoPro-Bold.woff2") format("woff2"); font-weight:700; }
+:root { --head:"Akko Pro","Akko","Source Sans Pro","Source Sans 3","Segoe UI",system-ui,sans-serif; }
+h1,h2,h3,b,strong,button.go,.small b,#progLabel,.firm-title,#result b { font-family:var(--head); }
+
   :root {
     color-scheme: light;
     --navy:#003366; --navy-2:#335c85; --navy-3:#b0c4d6; --navy-4:#ccd7e6; --navy-5:#e3ebf5;
@@ -144,8 +149,8 @@
     <div class="bubble">
       <div id="bubbleText"></div>
       <div class="tools">
-        <button id="replayBtn" class="small">🔁 Nochmal vorlesen</button>
-        <button id="muteBtn" class="small">🔊 Foxi spricht</button>
+        <button id="replayBtn" class="small">Nochmal vorlesen</button>
+        <button id="muteBtn" class="small">Foxi spricht</button>
       </div>
     </div>
   </div>
@@ -180,11 +185,11 @@
     <div id="dots" class="dots"></div>
     <textarea id="answer" placeholder="Tippe deine Antwort oder sprich sie ins Mikrofon ..."></textarea>
     <div class="row">
-      <button id="recBtn" class="rec">🎤 Antwort sprechen</button>
+      <button id="recBtn" class="rec">Antwort sprechen</button>
       <span id="status" class="muted"></span>
       <span class="spacer"></span>
       <button id="finishBtn" class="small hidden">Schon jetzt auswerten</button>
-      <button id="nextBtn" class="go">Weiter ▶</button>
+      <button id="nextBtn" class="go">Weiter</button>
     </div>
   </section>
 
@@ -310,12 +315,12 @@ $("replayBtn").onclick = () => speak($("bubbleText").textContent);
 $("muteBtn").onclick = () => {
   if (!synth) return;
   voiceOn = !voiceOn;
-  $("muteBtn").textContent = voiceOn ? "🔊 Foxi spricht" : "🔇 Foxi ist leise";
+  $("muteBtn").textContent = voiceOn ? "Foxi spricht" : "Foxi ist leise";
   if (!voiceOn) stopSpeaking();
 };
-if (!synth) $("muteBtn").textContent = "🔇 Keine Sprachausgabe";
+if (!synth) $("muteBtn").textContent = "Keine Sprachausgabe";
 
-say("Hallo, ich bin Foxi! 🦊 Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
+say("Hallo, ich bin Foxi! Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
 if (!navigator.gpu) $("gpuWarn").classList.remove("hidden");
 
 /* ---------- Modelle laden ---------- */
@@ -323,7 +328,7 @@ $("startBtn").onclick = async () => {
   if (!navigator.gpu || !dataOk) return;
   $("startBtn").disabled = true;
   $("loadBox").classList.remove("hidden");
-  say("Moment, ich spitze meine Ohren und hole mein Gehirn! 🧠 Beim ersten Mal dauert das etwas.");
+  say("Moment, ich spitze meine Ohren und hole mein Gehirn! Beim ersten Mal dauert das etwas.");
   fox.classList.add("thinking");
   try {
     $("loadLabel").textContent = "Lade Sprachmodell (1/2) ...";
@@ -352,7 +357,7 @@ $("startBtn").onclick = async () => {
     startGame();
   } catch (e) {
     fox.classList.remove("thinking");
-    say("Oje, da ist etwas schiefgegangen. 😟");
+    say("Oje, da ist etwas schiefgegangen. ");
     $("loadLabel").innerHTML = '<span class="warn">Fehler beim Laden: ' + e.message + '</span>';
     $("startBtn").disabled = false;
   }
@@ -372,7 +377,7 @@ function showQuestion(prefix = "") {
     $("dots").appendChild(d);
   }
   $("answer").value = ans[idx] || "";
-  $("nextBtn").textContent = idx === MAX_Q - 1 ? "Auswerten 🎉" : "Weiter ▶";
+  $("nextBtn").textContent = idx === MAX_Q - 1 ? "Auswerten " : "Weiter";
   $("nextBtn").disabled = false;
   $("finishBtn").classList.toggle("hidden", idx < 4);   // ab Frage 5 vorzeitig auswerten
   $("status").textContent = "";
@@ -424,13 +429,13 @@ $("recBtn").onclick = async () => {
       recording = true;
       $("recBtn").textContent = "⏹ Fertig!";
       $("recBtn").classList.add("on");
-      $("status").textContent = "Ich höre zu ... 👂";
+      $("status").textContent = "Ich höre zu ... ";
     } catch (e) {
       $("status").textContent = "Mikrofon nicht verfügbar: " + e.message;
     }
   } else {
     recording = false;
-    $("recBtn").textContent = "🎤 Antwort sprechen";
+    $("recBtn").textContent = "Antwort sprechen";
     $("recBtn").classList.remove("on");
     recorder.stop();
   }
@@ -438,7 +443,7 @@ $("recBtn").onclick = async () => {
 
 async function transcribe(blob) {
   busy = true;
-  $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ✍️";
+  $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ";
   try {
     const buf = await blob.arrayBuffer();
     const ctx = new AudioContext({ sampleRate: 16000 });
@@ -446,13 +451,13 @@ async function transcribe(blob) {
     await ctx.close();
     const audio = Float32Array.from(decoded.getChannelData(0));
     if (audio.length < 16000 * 0.7) {
-      $("status").textContent = "Das war zu kurz, versuch es noch einmal. 🙂";
+      $("status").textContent = "Das war zu kurz, versuch es noch einmal. ";
       busy = false; return;
     }
     let peak = 0;
     for (let i = 0; i < audio.length; i++) peak = Math.max(peak, Math.abs(audio[i]));
     if (peak < 0.01) {
-      $("status").textContent = "Ich höre nichts. Prüfe bitte dein Mikrofon. 🎤";
+      $("status").textContent = "Ich höre nichts. Prüfe bitte dein Mikrofon. ";
       busy = false; return;
     }
     const gain = 0.95 / peak;
@@ -464,7 +469,7 @@ async function transcribe(blob) {
     });
     const text = (out.text || "").trim();
     $("answer").value = ($("answer").value.trim() + " " + text).trim();
-    $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern. ✏️";
+    $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern. ";
   } catch (e) {
     $("status").textContent = "Das hat nicht geklappt: " + e.message;
   }
@@ -559,7 +564,7 @@ async function evaluate() {
   $("firms").classList.add("hidden");
   $("src").textContent = `Quelle der Berufe und Betriebe: ${SOURCE.titel}, ${SOURCE.herausgeber} (${SOURCE.gebiet}).`;
   fox.classList.add("thinking");
-  say("Hmm, ich überlege ganz doll ... 🤔");
+  say("Hmm, ich überlege ganz doll ... ");
 
   const n = idx + 1;
   const qa = qs.slice(0, n).map((q, i) =>
@@ -581,12 +586,24 @@ async function evaluate() {
 
   let full = "";
   try {
-    const stream = await engine.chat.completions.create({
-      messages, stream: true, max_tokens: 550, temperature: 0.6
-    });
-    for await (const chunk of stream) {
-      const d = chunk.choices[0]?.delta?.content;
-      if (d) { full += d; $("result").textContent = full; }
+    const run = async () => {
+      full = "";
+      try { await engine.resetChat(); } catch (e) {}
+      const stream = await engine.chat.completions.create({
+        messages, stream: true, max_tokens: 550, temperature: 0.6
+      });
+      for await (const chunk of stream) {
+        const d = chunk.choices[0]?.delta?.content;
+        if (d) { full += d; $("result").textContent = full; }
+      }
+    };
+    try { await run(); }
+    catch (e) {
+      // Das Sprachmodell wurde im Browser freigegeben ("disposed"): einmal neu laden und wiederholen
+      $("result").textContent = "Einen Moment, ich wecke mein Gehirn noch einmal auf ... ";
+      try { await engine.unload(); } catch (e2) {}
+      engine = await webllm.CreateMLCEngine(LLM_ID, { initProgressCallback: () => {} });
+      await run();
     }
     // Betriebe aus dem Magazin zu den Top-3-Berufen anhängen
     const iTop = full.search(/TOP\s*3/i);
@@ -596,10 +613,10 @@ async function evaluate() {
     if (!top.length) top = findBerufe(full).slice(0, 3);
     renderFirms(top);
     fox.classList.remove("thinking");
-    say("Fertig! Das sind meine Ideen für dich! 🎉", true);
+    say("Fertig! Das sind meine Ideen für dich! ", true);
   } catch (e) {
     fox.classList.remove("thinking");
-    say("Oje, da ist etwas schiefgegangen. 😟");
+    say("Oje, da ist etwas schiefgegangen. ");
     $("result").textContent = "Auswertung fehlgeschlagen: " + e.message;
   }
   busy = false;
