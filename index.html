@@ -154,19 +154,11 @@
   <!-- Start / Laden -->
   <section id="start" class="panel">
     <p class="muted">Foxi stellt dir bis zu 10 kurze Fragen. Du kannst tippen oder sprechen. Für die Auswertung werden deine Antworten an einen KI-Dienst geschickt (Cloudflare Workers AI). Bitte gib keine Namen oder privaten Daten an.</p>
-    <p class="muted" id="micNote">Die Spracheingabe nutzt zuerst die Spracherkennung deines Browsers (dabei verarbeitet Google oder Apple das Audio). Klappt das nicht, lädt sie beim ersten Mal ca. 350 MB und braucht Chrome oder Edge am Computer. Tippen geht überall.</p>
+    <p class="muted" id="micNote">Die Spracheingabe nutzt die im Browser eingebaute Erkennung. Je nach Browser kann dabei ein Erkennungsdienst des Browserherstellers Audio verarbeiten. Falls dein Browser das nicht unterstützt, tippe bitte deine Antworten.</p>
     <p id="gpuWarn" class="warn hidden">Dein Browser kann kein WebGPU, und es ist kein KI-Server eingerichtet. Bitte nutze aktuelles Chrome oder Edge am Computer.</p>
     <div class="row">
       <label for="region" class="muted">Wo suchst du eine Ausbildung?</label>
       <select id="region"></select>
-    </div>
-    <div class="row" id="asrRow">
-      <label for="asrModel" class="muted">Foxis Ohren:</label>
-      <select id="asrModel">
-        <option value="small" selected>Gut (small, ca. 350 MB)</option>
-        <option value="turbo">Sehr gut (large-v3-turbo, ca. 900 MB, braucht viel GPU-Speicher)</option>
-        <option value="base">Schnell (base, ca. 150 MB, ungenauer)</option>
-      </select>
     </div>
     <div class="row"><button id="startBtn" class="go">Los geht’s</button></div>
     <div id="loadBox" class="hidden" style="margin-top:18px">
@@ -182,7 +174,7 @@
     <div id="dots" class="dots"></div>
     <textarea id="answer" placeholder="Tippe deine Antwort oder sprich sie ins Mikrofon ..."></textarea>
     <div class="row">
-      <button id="recBtn" class="rec">Antwort sprechen</button>
+      <button id="recBtn" class="rec" type="button">Antwort sprechen</button>
       <span id="status" class="muted"></span>
       <span class="spacer"></span>
       <button id="finishBtn" class="small hidden">Schon jetzt auswerten</button>
@@ -205,7 +197,6 @@
 const WORKER_URL = "https://foxi-ki.similde-mair.workers.dev";
 /* Schwere Bibliotheken werden erst bei Bedarf geladen */
 const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm";
-const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
 
 const $ = id => document.getElementById(id);
 const fox = $("fox");
@@ -254,18 +245,9 @@ const FALLBACK = [
 const MAX_Q = 10;
 
 /* ---------- Zustand ---------- */
-let engine = null, transcriber = null;
+let engine = null;
 let idx = 0, qs = [], ans = [];
-let recorder = null, chunks = [], recording = false, busy = false;
-
-const ASR_MODELS = {
-  base:  { id: "onnx-community/whisper-base",
-           dtype: { encoder_model: "fp32", decoder_model_merged: "q4" } },
-  small: { id: "onnx-community/whisper-small",
-           dtype: { encoder_model: "fp32", decoder_model_merged: "q4" } },
-  turbo: { id: "onnx-community/whisper-large-v3-turbo",
-           dtype: { encoder_model: "fp16", decoder_model_merged: "q4" } }
-};
+let recording = false, busy = false;
 const LLM_ID = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
 
 /* ---------- Foxi schreibt nur (keine Sprachausgabe) ---------- */
@@ -274,10 +256,6 @@ function say(text) { $("bubbleText").textContent = text; }
 
 say("Hallo, ich bin Foxi! Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
 if (!navigator.gpu && !WORKER_URL) $("gpuWarn").classList.remove("hidden");
-if (WORKER_URL) {
-  $("asrRow").classList.add("hidden");
-  $("micNote").textContent = "Die Spracheingabe nutzt zuerst die Spracherkennung deines Browsers (dabei verarbeitet Google oder Apple das Audio), sonst unseren Server. Es wird nichts heruntergeladen. Du kannst auch einfach tippen. Bitte sprich keine Namen oder privaten Daten aus.";
-}
 
 /* ---------- Modelle laden ---------- */
 $("startBtn").onclick = () => {
@@ -290,27 +268,11 @@ $("startBtn").onclick = () => {
 };
 
 /* ---------- Modelle laden (im Hintergrund, nur einmal) ---------- */
-let asrPromise = null, engPromise = null;
+let engPromise = null;
 function bg(text, pct) {
   $("bgBox").classList.remove("hidden");
   $("bgLabel").textContent = text;
   if (pct != null) $("bgBar").value = pct;
-}
-function getTranscriber(onStatus = bg) {
-  if (transcriber) return Promise.resolve(transcriber);
-  if (asrPromise) return asrPromise;
-  asrPromise = (async () => {
-    if (!navigator.gpu) throw new Error("Spracheingabe braucht WebGPU. Bitte tippe deine Antwort.");
-    const { pipeline } = await import(TRANSFORMERS_URL);
-    const asr = ASR_MODELS[$("asrModel").value];
-    transcriber = await pipeline("automatic-speech-recognition", asr.id, {
-      device: "webgpu", dtype: asr.dtype,
-      progress_callback: p => { if (p.status === "progress") onStatus("Foxi lernt zuhören ... " + Math.round(p.progress) + " %", p.progress); }
-    });
-    return transcriber;
-  })();
-  asrPromise.catch(() => { asrPromise = null; });
-  return asrPromise;
 }
 function getEngine(onStatus = bg) {
   if (engine) return Promise.resolve(engine);
@@ -332,11 +294,9 @@ function getEngine(onStatus = bg) {
   engPromise.catch(() => { engPromise = null; });
   return engPromise;
 }
-/* Beim Start: erst Spracherkennung, dann (falls kein Server eingerichtet ist) das Sprachmodell */
+/* Beim Start wird nur das lokale Sprachmodell geladen, falls kein Server eingerichtet ist. */
 async function preloadAll() {
   if (WORKER_URL || !navigator.gpu) return;   // mit Server wird nichts heruntergeladen (schont Handys)
-  // Ohne Server: Spracherkennung des Browsers hat Vorrang, Whisper wird dann erst bei Bedarf geladen
-  if (!SR) { try { await getTranscriber(); } catch (e) { bg("Spracheingabe nicht verfügbar, bitte tippe deine Antworten.", 0); } }
   try { await getEngine(); } catch (e) { bg("Das lokale Sprachmodell konnte nicht geladen werden: " + e.message, 0); return; }
   bg("Alles bereit.", 100);
   setTimeout(() => $("bgBox").classList.add("hidden"), 2500);
@@ -418,10 +378,10 @@ function parseGenerated(text, answer = "") {
 const THEMEN = [
   ["Greife ein Stichwort aus der letzten Antwort auf und frage nach, was genau daran gefällt.", "Was gefällt dir an Mathe besonders?"],
   ["Frage nach einer Stärke der Person.", "Wobei fragen dich andere gern um Hilfe?"],
-  ["Frage, womit die Person am liebsten zu tun hat: mit Menschen, Technik, Zahlen und Computern, Natur und Tieren oder Kreativem.", "Arbeitest du lieber mit Menschen, mit Technik oder mit Zahlen?"],
+  ["Frage, womit die Person am liebsten zu tun hat", "Arbeitest du lieber mit Menschen, mit Technik oder mit Zahlen?"],
   ["Frage nach dem Arbeitsumfeld: Büro, Werkstatt, draußen, Küche, Laden oder unterwegs.", "Wo würdest du am liebsten arbeiten: drinnen, draußen oder unterwegs?"],
   ["Frage nach der Arbeitsweise: allein oder im Team, nach Plan oder mit eigenen Ideen.", "Arbeitest du lieber allein oder zusammen mit anderen?"],
-  ["Frage nach bisherigen praktischen Erfahrungen: Praktikum, Nebenjob, Verein oder Hobby.", "Hast du schon mal etwas Praktisches gemacht, zum Beispiel in einem Praktikum oder Nebenjob?"],
+  ["Frage nach bisherigen praktischen Erfahrungen", "Hast du schon mal etwas Praktisches gemacht, zum Beispiel in einem Praktikum oder Nebenjob?"],
   ["Frage, was der Person bei einem Job wichtig ist: sicherer Job, Geld, Spaß, Sinn oder Aufstiegschancen.", "Was ist dir bei deinem späteren Job am wichtigsten?"],
   ["Frage, was die Person bei der Arbeit auf keinen Fall machen möchte.", "Was würdest du bei der Arbeit auf keinen Fall gern machen?"],
   ["Frage nach dem Schulabschluss und wann die Ausbildung beginnen soll.", "Welchen Schulabschluss machst du, und wann möchtest du mit der Ausbildung starten?"]
@@ -429,25 +389,14 @@ const THEMEN = [
 async function generateQuestion() {
   const last = idx;                       // Index der gerade beantworteten Frage
   const [thema, beispiel] = THEMEN[Math.min(last, THEMEN.length - 1)];
-  const jobs = WORKER_URL
-    ? "\n\nBerufsfelder im Magazin (nur zu deiner Orientierung, nenne sie nicht): " + FELDER.join(", ")
-    : "\n\nBerufsfelder im Magazin (nur zu deiner Orientierung): " + FELDER.join(", ");
   const messages = [
     { role: "system", content: COACH_SYSTEM +
-      " Du sprichst mit einer jungen Person, die eine Ausbildung sucht, und duzt sie. " +
-      "Du klingst wie ein freundlicher, erfahrener Berufsberater im persönlichen Gespräch: neugierig, warm, nie wie ein Fragebogen. " +
-      "Deine Fragen sind offen und kurz (höchstens 18 Wörter), in einfacher Sprache. " +
-      "Du greifst, wenn es passt, ein Stichwort aus der letzten Antwort auf. " +
-      "Du nennst in den Fragen keine konkreten Berufe und machst keine Berufsvorschläge, das kommt erst am Ende." },
+      " Du duzt, fragst freundlich und einfach (maximal 18 Wörter) und nennst keine Berufe." },
     { role: "user", content:
-      "Bisheriges Gespräch:\n" + qs.slice(0, last + 1).map((q, i) =>
-        `Berater: ${q}\nPerson: ${(ans[i] || "(keine Angabe)").slice(0, 200)}`).join("\n") + jobs +
-      "\n\nDas ist Frage " + (last + 2) + " von 10. Ziel dieser Frage: " + thema +
-      "\nBeispielfrage: " + beispiel +
-      "\nAntworte genau in diesem Format:\nREAKTION: <ein kurzer, freundlicher Satz mit höchstens 8 Wörtern, der nur aufgreift, was die Person gesagt hat, zum Beispiel: Lesen magst du also, das klingt schön!>\nFRAGE: <eine Frage>\n" +
-      "Regeln: Die Reaktion wiederholt nur Dinge aus der letzten Antwort und behauptet nichts Neues über die Person. " +
-      "Die Frage nutzt die Beispielfrage fast wörtlich, höchstens mit einem Stichwort aus der letzten Antwort. " +
-      "Beides in einfachem, korrektem Deutsch. Die Frage endet mit einem Fragezeichen. Wiederhole keine bisherige Frage." }
+      "Bisherige Fragen:\n" + qs.slice(0, last + 1).map((q, i) => `${i + 1}. ${q}`).join("\n") +
+      "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 200) +
+      "\nThema: " + thema + "\nBeispiel: " + beispiel +
+      "\nGib genau diese zwei Zeilen aus:\nREAKTION: <max. 8 Wörter, greift nur die letzte Antwort auf; sonst leer>\nFRAGE: <eine kurze Frage, ähnlich dem Beispiel, endet mit ?>\nWiederhole keine bisherige Frage." }
   ];
   let ctl = null;
   const call = async () => {
@@ -455,7 +404,7 @@ async function generateQuestion() {
       ctl = new AbortController();
       const r = await fetch(WORKER_URL, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, max_tokens: 110, temperature: 0.5, big: true }), signal: ctl.signal
+        body: JSON.stringify({ messages, max_tokens: 110, temperature: 0.7 }), signal: ctl.signal
       });
       if (!r.ok) {
         let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
@@ -510,11 +459,13 @@ $("finishBtn").onclick = () => {
   evaluate();
 };
 
-/* ---------- Spracheingabe ---------- */
-/* Zuerst die Spracherkennung des Browsers (kostenlos, nichts zum Herunterladen).
-   Klappt sie nicht, wird die Stimme aufgenommen und an den Server bzw. lokal verarbeitet. */
+/* ---------- Spracheingabe: ausschließlich Browser-Spracherkennung ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let srOff = !SR, srRec = null;
+let srRec = null;
+if (!SR) {
+  $("recBtn").disabled = true;
+  $("recBtn").title = "Dieser Browser unterstützt keine Spracheingabe.";
+}
 function recUiOn() {
   recording = true;
   $("recBtn").textContent = "Fertig!"; $("recBtn").classList.add("on");
@@ -545,128 +496,25 @@ function startSR() {
     srRec = null; recUiOff();
     if (err === "not-allowed") { $("status").textContent = "Das Mikrofon ist nicht erlaubt. Bitte erlaube es im Browser oder tippe."; return; }
     if (err === "no-speech" || (!got && err === "aborted")) { $("status").textContent = "Ich habe nichts gehört. Versuch es noch einmal."; return; }
-    if (!got || err === "service-not-allowed" || err === "language-not-supported" || err === "network" || err === "audio-capture") {
-      srOff = true;   // ab jetzt den anderen Weg nehmen
-      $("status").textContent = (WORKER_URL || navigator.gpu)
-        ? "Die Spracherkennung des Browsers klappt hier nicht. Drück noch einmal, dann nehme ich die Stimme anders auf."
-        : "Die Spracherkennung klappt hier nicht. Bitte tippe deine Antwort.";
+    if (!got || err) {
+      $("status").textContent = "Die Browser-Spracherkennung hat nicht geklappt. Versuch es noch einmal oder tippe deine Antwort.";
       return;
     }
     $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern.";
   };
   try { rec.start(); recUiOn(); }
-  catch (e) { srOff = true; srRec = null; recUiOff(); $("status").textContent = "Spracherkennung konnte nicht starten. Drück noch einmal."; }
+  catch (e) { srRec = null; recUiOff(); $("status").textContent = "Spracherkennung konnte nicht starten. Versuch es noch einmal oder tippe deine Antwort."; }
 }
 
-$("recBtn").onclick = async () => {
+ $("recBtn").onclick = () => {
   if (busy) return;
   if (srRec) { try { srRec.stop(); } catch (e) {} return; }
-  if (!recording && !srOff) { startSR(); return; }
-  if (!recording) {
-    stopSpeaking();
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-      recorder = new MediaRecorder(stream);
-      chunks = [];
-      recorder.ondataavailable = e => chunks.push(e.data);
-      recorder.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop());
-        await transcribe(new Blob(chunks, { type: recorder.mimeType }));
-      };
-      recorder.start();
-      recording = true;
-      $("recBtn").textContent = "Fertig!";
-      $("recBtn").classList.add("on");
-      $("status").textContent = "Ich höre zu ... ";
-    } catch (e) {
-      $("status").textContent = "Mikrofon nicht verfügbar: " + e.message;
-    }
-  } else {
-    recording = false;
-    $("recBtn").textContent = "Antwort sprechen";
-    $("recBtn").classList.remove("on");
-    recorder.stop();
+  if (!SR) {
+    $("status").textContent = "Dieser Browser unterstützt keine Spracheingabe. Bitte tippe deine Antwort.";
+    return;
   }
+  startSR();
 };
-
-function wavBase64(f32) {
-  const n = f32.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-  const wr = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
-  wr(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); wr(8, "WAVE"); wr(12, "fmt ");
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  wr(36, "data"); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f32[i])) * 32767, true);
-  const bytes = new Uint8Array(buf); let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-async function transcribeViaServer(audio) {
-  const ctl = new AbortController();
-  const to = setTimeout(() => ctl.abort(), 45000);
-  try {
-    const r = await fetch(WORKER_URL, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ audio: wavBase64(audio) }), signal: ctl.signal
-    });
-    if (!r.ok) {
-      let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
-      throw new Error("Fehler " + r.status + (d ? ": " + d : ""));
-    }
-    return ((await r.json()).text || "").trim();
-  } finally { clearTimeout(to); }
-}
-
-async function transcribe(blob) {
-  busy = true;
-  $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ";
-  try {
-    const buf = await blob.arrayBuffer();
-    const ctx = new AudioContext({ sampleRate: 16000 });
-    const decoded = await ctx.decodeAudioData(buf);
-    await ctx.close();
-    const audio = Float32Array.from(decoded.getChannelData(0));
-    if (audio.length < 16000 * 0.7) {
-      $("status").textContent = "Das war zu kurz, versuch es noch einmal. ";
-      busy = false; return;
-    }
-    let peak = 0;
-    for (let i = 0; i < audio.length; i++) peak = Math.max(peak, Math.abs(audio[i]));
-    if (peak < 0.01) {
-      $("status").textContent = "Ich höre nichts. Prüfe bitte dein Mikrofon. ";
-      busy = false; return;
-    }
-    const gain = 0.95 / peak;
-    for (let i = 0; i < audio.length; i++) audio[i] *= gain;
-    let text = "";
-    let done = false;
-    if (WORKER_URL) {
-      try { text = await transcribeViaServer(audio); done = true; }
-      catch (e) {
-        if (!navigator.gpu) throw e;
-        $("status").textContent = "Der Server hört gerade nicht zu, ich versuche es auf deinem Gerät ...";
-      }
-    }
-    if (!done) {
-      const tr = await getTranscriber();
-      $("status").textContent = "Ich schreibe auf, was du gesagt hast ... ";
-      const out = await tr(audio, {
-        language: "german", task: "transcribe",
-        chunk_length_s: 30, stride_length_s: 5,
-        num_beams: 3, temperature: 0, return_timestamps: false
-      });
-      text = (out.text || "").trim();
-    }
-
-    $("answer").value = ($("answer").value.trim() + " " + text).trim();
-    $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern. ";
-  } catch (e) {
-    $("status").textContent = "Das hat nicht geklappt: " + e.message;
-  }
-  busy = false;
-}
 
 /* ---------- Auswertung ---------- */
 function berufListe() {
@@ -816,7 +664,7 @@ async function evaluate() {
     try {
       const r = await fetch(WORKER_URL, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, max_tokens: 550, temperature: 0.6, big: true }), signal: ctl.signal
+        body: JSON.stringify({ messages, max_tokens: 550, temperature: 0.6 }), signal: ctl.signal
       });
       if (!r.ok) {
         let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
