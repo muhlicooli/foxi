@@ -463,6 +463,7 @@ $("finishBtn").onclick = () => {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 let srRec = null;
+let srStopTimer = null;
 let mediaRec = null, mediaStream = null, mediaChunks = [];
 let useRecorder = !SR;
 if (!SR && !canRecord) {
@@ -583,7 +584,11 @@ function startSR() {
   };
   rec.onerror = e => { err = e.error || "unknown"; };
   rec.onend = () => {
+    if (srRec !== rec) return;
+    if (srStopTimer) clearTimeout(srStopTimer);
+    srStopTimer = null;
     srRec = null; recUiOff();
+    $("recBtn").disabled = false;
     if (err === "not-allowed" && !canRecord) { $("status").textContent = "Das Mikrofon ist nicht erlaubt. Bitte erlaube es im Browser oder tippe."; return; }
     if (err === "not-allowed" && canRecord) {
       useRecorder = true;
@@ -615,7 +620,33 @@ function startSR() {
 }
 
  $("recBtn").onclick = () => {
-  if (srRec) { try { srRec.stop(); } catch (e) {} return; }
+  if (srRec) {
+    const rec = srRec;
+    $("recBtn").disabled = true;
+    $("status").textContent = "Aufnahme wird beendet ...";
+    try {
+      rec.stop();
+      srStopTimer = setTimeout(() => {
+        if (srRec !== rec) return;
+        try { rec.abort(); } catch (error) {}
+        srRec = null;
+        recUiOff();
+        $("recBtn").disabled = false;
+        if (canRecord) {
+          useRecorder = true;
+          $("status").textContent = "Safari hat die Erkennung nicht beendet. Tippe erneut auf „Antwort sprechen“ für den Aufnahme-Fallback.";
+        } else {
+          $("status").textContent = "Safari hat die Erkennung nicht beendet. Bitte versuche es erneut oder tippe deine Antwort.";
+        }
+      }, 8000);
+    } catch (error) {
+      srRec = null;
+      recUiOff();
+      $("recBtn").disabled = false;
+      $("status").textContent = "Die Spracherkennung konnte nicht beendet werden: " + error.message;
+    }
+    return;
+  }
   if (mediaRec?.state === "recording") {
     busy = true;
     $("recBtn").disabled = true;
