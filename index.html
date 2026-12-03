@@ -73,6 +73,9 @@
   button.go { --c:var(--green); --h:#6fcb7e; font-size:1.05rem; padding:14px 30px; }
   button.rec { --c:var(--navy); --t:#fff; --h:var(--navy-2); }
   button.rec.on { --c:var(--error); --h:#c0343c; animation: pulse 1.2s ease-in-out infinite; }
+  #hear { display:none; width:14px; height:14px; border-radius:50%; background:#b8b8b8; flex:0 0 auto; }
+  #hear.wait { display:inline-block; background:#b8b8b8; }
+  #hear.hear { display:inline-block; background:#2fb344; animation: pulse .7s ease-in-out infinite; }
   button.small { padding:6px 16px; font-size:.85rem; border-radius:18px; --c:#fff; box-shadow:inset 0 0 0 1px var(--navy-3); }
   button.small:hover:not(:disabled) { background:var(--navy-4); }
   @keyframes pulse { 0%,100%{ opacity:1 } 50%{ opacity:.75 } }
@@ -154,7 +157,7 @@
   <!-- Start / Laden -->
   <section id="start" class="panel">
     <p class="muted">Foxi stellt dir bis zu 10 kurze Fragen. Du kannst tippen oder sprechen. Für die Auswertung werden deine Antworten an einen KI-Dienst geschickt (Cloudflare Workers AI). Bitte gib keine Namen oder privaten Daten an.</p>
-    <p class="muted" id="micNote">Die Spracheingabe nutzt normalerweise die Browser-Erkennung. Wenn diese nicht verfügbar ist, wird die Aufnahme zur Transkription an Cloudflare AI gesendet. Je nach Browser kann auch die Browser-Erkennung Audio durch einen Dienst des Browserherstellers verarbeiten lassen.</p>
+    <p class="muted" id="micNote">Die Spracheingabe nutzt die im Browser eingebaute Erkennung. Je nach Browser kann dabei ein Erkennungsdienst des Browserherstellers Audio verarbeiten. Falls dein Browser das nicht unterstützt, tippe bitte deine Antworten.</p>
     <p id="gpuWarn" class="warn hidden">Dein Browser kann kein WebGPU, und es ist kein KI-Server eingerichtet. Bitte nutze aktuelles Chrome oder Edge am Computer.</p>
     <div class="row">
       <label for="region" class="muted">Wo suchst du eine Ausbildung?</label>
@@ -175,6 +178,7 @@
     <textarea id="answer" placeholder="Tippe deine Antwort oder sprich sie ins Mikrofon ..."></textarea>
     <div class="row">
       <button id="recBtn" class="rec" type="button">Antwort sprechen</button>
+      <span id="hear" title="Grün = ich höre deine Sprache"></span>
       <span id="status" class="muted"></span>
       <span class="spacer"></span>
       <button id="finishBtn" class="small hidden">Schon jetzt auswerten</button>
@@ -459,208 +463,139 @@ $("finishBtn").onclick = () => {
   evaluate();
 };
 
-/* ---------- Spracheingabe: Browser-Erkennung mit Whisper-Fallback ---------- */
+/* ---------- Spracheingabe: ausschließlich Browser-Spracherkennung ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-let srRec = null;
-let srStopTimer = null;
-let mediaRec = null, mediaStream = null, mediaChunks = [];
-let useRecorder = !SR;
-if (!SR && !canRecord) {
+const isSafari = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+let srSession = null;
+if (!SR) {
   $("recBtn").disabled = true;
   $("recBtn").title = "Dieser Browser unterstützt keine Spracheingabe.";
 }
 function recUiOn() {
   recording = true;
-  $("recBtn").disabled = false;
   $("recBtn").textContent = "Fertig!"; $("recBtn").classList.add("on");
-  $("status").textContent = "Ich höre zu ...";
+  $("status").textContent = "Mikrofon wird gestartet ...";
 }
 function recUiOff() {
   recording = false;
   $("recBtn").textContent = "Antwort sprechen"; $("recBtn").classList.remove("on");
+  setHear("off");
 }
-function stopMediaTracks() {
-  if (mediaStream) mediaStream.getTracks().forEach(track => track.stop());
-  mediaStream = null;
-}
-async function startRecorder() {
-  if (!canRecord) {
-    $("status").textContent = "Audioaufnahme wird von diesem Browser nicht unterstützt. Bitte tippe deine Antwort.";
-    return;
-  }
-  busy = true;
-  $("recBtn").disabled = true;
-  $("status").textContent = "Bitte erlaube den Mikrofonzugriff ...";
-  try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
-      .find(type => MediaRecorder.isTypeSupported(type));
-    mediaRec = new MediaRecorder(mediaStream, mimeType ? { mimeType } : undefined);
-    mediaChunks = [];
-    mediaRec.ondataavailable = event => {
-      if (event.data.size) mediaChunks.push(event.data);
-    };
-    mediaRec.onerror = () => {
-      stopMediaTracks();
-      mediaRec = null;
-      mediaChunks = [];
-      recUiOff();
-      busy = false;
-      $("recBtn").disabled = false;
-      $("status").textContent = "Die Audioaufnahme ist fehlgeschlagen. Bitte versuche es erneut oder tippe deine Antwort.";
-    };
-    mediaRec.onstop = async () => {
-      const blob = new Blob(mediaChunks, { type: mediaRec?.mimeType || mediaChunks[0]?.type || "audio/webm" });
-      mediaRec = null;
-      mediaChunks = [];
-      stopMediaTracks();
-      recUiOff();
-      $("status").textContent = "Foxi schreibt deine Antwort auf ...";
-      try {
-        if (blob.size > 2_900_000) throw new Error("Die Aufnahme ist zu lang. Bitte teile deine Antwort in kürzere Teile.");
-        const reader = new FileReader();
-        const audio = await new Promise((resolve, reject) => {
-          reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
-          reader.onerror = () => reject(new Error("Die Aufnahme konnte nicht gelesen werden."));
-          reader.readAsDataURL(blob);
-        });
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 60000);
-        try {
-          const response = await fetch(WORKER_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ audio }),
-            signal: controller.signal
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.detail || result.error || `Serverfehler ${response.status}`);
-          const transcript = String(result.text || "").trim();
-          if (!transcript) throw new Error("Es wurde keine Sprache erkannt. Bitte versuche es erneut.");
-          $("answer").value = [$("answer").value.trim(), transcript].filter(Boolean).join(" ");
-          $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern.";
-        } finally {
-          clearTimeout(timeout);
-        }
-      } catch (error) {
-        $("status").textContent = error.name === "AbortError"
-          ? "Die Spracherkennung hat zu lange gedauert. Bitte versuche es erneut."
-          : "Spracherkennung fehlgeschlagen: " + error.message;
-      } finally {
-        busy = false;
-        $("recBtn").disabled = false;
-      }
-    };
-    mediaRec.start();
-    busy = false;
-    $("recBtn").disabled = false;
-    recUiOn();
-  } catch (error) {
-    stopMediaTracks();
-    mediaRec = null;
-    busy = false;
-    $("recBtn").disabled = false;
-    $("status").textContent = error.name === "NotAllowedError"
-      ? "Der Mikrofonzugriff ist nicht erlaubt. Bitte erlaube ihn im Browser oder tippe deine Antwort."
-      : "Die Aufnahme konnte nicht gestartet werden: " + error.message;
+/* Anzeige: grau = Mikrofon an, grün = Sprache wird erkannt */
+function setHear(state) { $("hear").className = state === "off" ? "" : state; }
+function srErrorText(code) {
+  switch (code) {
+    case "not-allowed":
+      return "Das Mikrofon ist für diese Seite blockiert. Safari am Mac: Safari > Einstellungen > Websites > Mikrofon (und Spracherkennung) > für diese Seite „Erlauben“. iPhone/iPad: Einstellungen > Safari > Mikrofon, oder über das „aA“-Menü > Website-Einstellungen. Danach Seite neu laden.";
+    case "service-not-allowed":
+      return "Die Diktierfunktion deines Geräts ist aus. Mac: Systemeinstellungen > Tastatur > Diktat einschalten. iPhone/iPad: Einstellungen > Allgemein > Tastatur > Diktierfunktion aktivieren. Danach Seite neu laden. Oder tippe deine Antwort.";
+    case "audio-capture":
+      return "Es wurde kein Mikrofon gefunden oder es wird gerade von einer anderen App benutzt.";
+    case "network":
+      return "Der Spracherkennungsdienst ist gerade nicht erreichbar. Prüfe die Internetverbindung oder tippe deine Antwort.";
+    case "language-not-supported":
+      return "Deutsche Spracherkennung wird auf diesem Gerät nicht unterstützt. Bitte tippe deine Antwort.";
+    default:
+      return "Die Spracherkennung hat nicht geklappt (Fehler: " + code + "). Versuch es noch einmal oder tippe deine Antwort.";
   }
 }
 function startSR() {
   stopSpeaking();
-  const base = $("answer").value.trim();
-  let finalText = "", got = false, err = "";
-  const rec = new SR();
-  srRec = rec;
-  rec.lang = "de-DE"; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
-  rec.onresult = e => {
-    let interim = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) finalText += r[0].transcript + " "; else interim += r[0].transcript;
-    }
-    got = true;
-    $("answer").value = (base + " " + finalText + interim).replace(/\s+/g, " ").trim();
+  const s = {
+    base: $("answer").value.trim(), finalText: "", got: false, started: false,
+    err: "", wantStop: false, finished: false, restarts: 0, noSpeech: 0,
+    rec: null, stopTimer: null, watchdog: null
   };
-  rec.onerror = e => { err = e.error || "unknown"; };
-  rec.onend = () => {
-    if (srRec !== rec) return;
-    if (srStopTimer) clearTimeout(srStopTimer);
-    srStopTimer = null;
-    srRec = null; recUiOff();
-    $("recBtn").disabled = false;
-    if (err === "not-allowed" && !canRecord) { $("status").textContent = "Das Mikrofon ist nicht erlaubt. Bitte erlaube es im Browser oder tippe."; return; }
-    if (err === "not-allowed" && canRecord) {
-      useRecorder = true;
-      $("status").textContent = "Die Browser-Erkennung ist nicht verfügbar. Tippe erneut auf „Antwort sprechen“ für die Cloudflare-AI-Erkennung.";
-      return;
-    }
-    if (err === "no-speech" || (!got && err === "aborted")) { $("status").textContent = "Ich habe nichts gehört. Versuch es noch einmal."; return; }
-    if (!got || err) {
-      if (canRecord) {
-        useRecorder = true;
-        $("status").textContent = "Die Browser-Erkennung ist nicht verfügbar. Tippe erneut auf „Antwort sprechen“ für die Cloudflare-AI-Erkennung.";
-      } else {
-        $("status").textContent = "Die Browser-Spracherkennung hat nicht geklappt. Versuch es noch einmal oder tippe deine Antwort.";
-      }
-      return;
-    }
+  srSession = s;
+  const render = interim => {
+    $("answer").value = (s.base + " " + s.finalText + interim).replace(/\s+/g, " ").trim();
+  };
+  const finish = () => {
+    if (s.finished) return;
+    s.finished = true;
+    clearTimeout(s.stopTimer); clearTimeout(s.watchdog);
+    if (srSession === s) srSession = null;
+    try { s.rec && s.rec.abort(); } catch (e) {}
+    recUiOff();
+    if (s.err) { $("status").textContent = srErrorText(s.err); return; }
+    if (!s.got) { $("status").textContent = "Ich habe nichts gehört. Versuch es noch einmal."; return; }
     $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern.";
   };
-  try { rec.start(); recUiOn(); }
-  catch (e) {
-    srRec = null; recUiOff();
-    if (canRecord) {
-      useRecorder = true;
-      $("status").textContent = "Die Browser-Erkennung ist nicht verfügbar. Tippe erneut auf „Antwort sprechen“ für die Cloudflare-AI-Erkennung.";
-    } else {
-      $("status").textContent = "Spracherkennung konnte nicht starten. Versuch es noch einmal oder tippe deine Antwort.";
-    }
+  s.finish = finish;
+  const begin = () => {
+    const rec = new SR();
+    s.rec = rec;
+    rec.lang = "de-DE"; rec.interimResults = true; rec.maxAlternatives = 1;
+    /* Safari: continuous ist unzuverlässig -> wir starten bei Bedarf selbst neu (siehe onend) */
+    rec.continuous = !isSafari;
+    const ready = () => {
+      if (s.finished) return;
+      s.started = true;
+      clearTimeout(s.watchdog);
+      if (!s.got) { setHear("wait"); $("status").textContent = "Mikrofon ist an. Sprich jetzt ..."; }
+    };
+    rec.onstart = ready;
+    rec.onaudiostart = ready;
+    rec.onspeechstart = () => { if (!s.finished) { s.started = true; setHear("hear"); $("status").textContent = "Ich höre dich ..."; } };
+    rec.onspeechend = () => { if (!s.finished) setHear("wait"); };
+    rec.onresult = e => {
+      if (s.finished) return;
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) s.finalText += r[0].transcript + " "; else interim += r[0].transcript;
+      }
+      s.got = true; s.started = true;
+      clearTimeout(s.watchdog);
+      setHear("hear");
+      $("status").textContent = "Ich verstehe dich ... Wenn du fertig bist, tippe auf „Fertig!“.";
+      render(interim);
+    };
+    rec.onerror = e => {
+      const code = e.error || "unknown";
+      if (code === "no-speech") { s.noSpeech++; return; }
+      if (code === "aborted") return;
+      s.err = code;
+      finish();
+    };
+    rec.onend = () => {
+      if (s.finished) return;
+      /* Browser hat von selbst beendet (Pause, Zeitlimit): weiterhören, bis „Fertig!“ gedrückt wird */
+      const giveUp = !s.got && s.noSpeech >= 2;
+      if (!s.wantStop && !s.err && s.started && !giveUp && s.restarts < 30) {
+        s.restarts++;
+        try { begin(); return; } catch (e) {}
+      }
+      finish();
+    };
+    rec.start();
+  };
+  try {
+    begin();
+    recUiOn();
+    /* Falls nach 4 s noch kein Signal vom Browser kam, ist meist die Erlaubnis das Problem */
+    s.watchdog = setTimeout(() => {
+      if (!s.started && !s.finished) {
+        $("status").textContent = "Noch kein Mikrofon-Signal. Hast du die Frage von Safari nach dem Mikrofon beantwortet? Sonst: Safari > Einstellungen > Websites > Mikrofon > „Erlauben“ und Seite neu laden.";
+      }
+    }, 4000);
+  } catch (e) {
+    srSession = null; recUiOff();
+    $("status").textContent = "Spracherkennung konnte nicht starten (" + (e && e.name || "Fehler") + "). Versuch es noch einmal oder tippe deine Antwort.";
   }
 }
 
- $("recBtn").onclick = () => {
-  if (srRec) {
-    const rec = srRec;
-    $("recBtn").disabled = true;
-    $("status").textContent = "Aufnahme wird beendet ...";
-    try {
-      rec.stop();
-      srStopTimer = setTimeout(() => {
-        if (srRec !== rec) return;
-        try { rec.abort(); } catch (error) {}
-        srRec = null;
-        recUiOff();
-        $("recBtn").disabled = false;
-        if (canRecord) {
-          useRecorder = true;
-          $("status").textContent = "Safari hat die Erkennung nicht beendet. Tippe erneut auf „Antwort sprechen“ für den Aufnahme-Fallback.";
-        } else {
-          $("status").textContent = "Safari hat die Erkennung nicht beendet. Bitte versuche es erneut oder tippe deine Antwort.";
-        }
-      }, 8000);
-    } catch (error) {
-      srRec = null;
-      recUiOff();
-      $("recBtn").disabled = false;
-      $("status").textContent = "Die Spracherkennung konnte nicht beendet werden: " + error.message;
-    }
-    return;
-  }
-  if (mediaRec?.state === "recording") {
-    busy = true;
-    $("recBtn").disabled = true;
-    $("status").textContent = "Aufnahme wird verarbeitet ...";
-    try { mediaRec.stop(); }
-    catch (error) {
-      busy = false;
-      $("recBtn").disabled = false;
-      $("status").textContent = "Die Aufnahme konnte nicht beendet werden: " + error.message;
-    }
-    return;
-  }
+$("recBtn").onclick = () => {
   if (busy) return;
-  if (useRecorder) { startRecorder(); return; }
+  if (srSession) {
+    /* „Fertig!“: sauber stoppen und auf das letzte Ergebnis warten (onend), max. 1,5 s */
+    const s = srSession;
+    s.wantStop = true;
+    $("status").textContent = "Einen Moment ...";
+    try { s.rec.stop(); } catch (e) {}
+    s.stopTimer = setTimeout(s.finish, 1500);
+    return;
+  }
   if (!SR) {
     $("status").textContent = "Dieser Browser unterstützt keine Spracheingabe. Bitte tippe deine Antwort.";
     return;
