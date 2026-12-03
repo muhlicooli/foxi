@@ -1,5 +1,5 @@
 
-const ALLOWED_ORIGINS = ["https://github.io"]; // 
+const ALLOWED_ORIGINS = ["https://muhlicooli.github.io"];
 const MODELS_FAST = ["@cf/meta/llama-3.2-3b-instruct", "@cf/meta/llama-3.1-8b-instruct-fp8"];
 const MODELS_BIG  = ["@cf/meta/llama-3.1-8b-instruct-fp8", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
 const MAX_CHARS = 6000; 
