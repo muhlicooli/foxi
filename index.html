@@ -231,7 +231,9 @@ const COACH_SYSTEM =
   `Grundlage sind die Ausbildungsberufe und Unternehmen aus dem Ausbildungsmagazin „${SOURCE.titel}“ der ${SOURCE.herausgeber}. ` +
   "Du sprichst Deutsch in einfacher Sprache und hältst dich kurz. " +
   "Du stellst nacheinander maximal 10 kurze Fragen, immer nur eine Frage gleichzeitig. " +
-  "Du fragst zunächst nicht nach konkreten Berufen.";
+  "Du fragst zunächst nicht nach konkreten Berufen. " +
+  "Die Person ist Schüler oder Schülerin der 8. oder 9. Klasse (13 bis 15 Jahre) und hat noch keine Berufserfahrung. " +
+  "Sprich so, dass Jugendliche dich verstehen, ohne Fachwörter, und frage nur nach Dingen, die sie aus Schule, Hobbys und Alltag kennen.";
 
 const FIRST_QUESTION = "Welche Schulfächer oder Themen machen dir am meisten Spaß?";
 const FALLBACK = [
@@ -341,17 +343,24 @@ let pendingGen = null, genInfo = "";
 const DEBUG = /[?&]debug/.test(location.search);
 
 const words = t => new Set(t.toLowerCase().replace(/[^a-zäöüß ]/g, " ").split(/\s+/).filter(w => w.length > 3));
+/* Ähnlichkeit: Wortstämme, ohne Füllwörter, die in fast jeder Frage vorkommen */
+const SIM_STOP = new Set(["arbeitest","arbeiten","lieber","liebsten","gerne","gefällt","besonders","möchtest","würdest","machst","hast","schon","dein","deine","deinem","deiner","später","wichtig","wichtigsten","bist","magst","willst","wirst","kannst","gern","mehr","eher","oder","wenn","welche","welcher","welches","dabei","dann","auch","noch","sehr"]);
+const simWords = t => new Set(t.toLowerCase().replace(/[^a-zäöüß ]/g, " ").split(/\s+/)
+  .filter(w => w.length > 3 && !SIM_STOP.has(w)).map(w => w.slice(0, 6)));
 function tooSimilar(q, asked) {
-  const w = words(q);
+  const w = simWords(q);
   if (!w.size) return true;
   return asked.some(a => {
-    const v = words(a); let common = 0;
+    const v = simWords(a); let common = 0;
     for (const x of w) if (v.has(x)) common++;
-    return common / Math.min(w.size, v.size || 1) > 0.6;
+    return common / Math.min(w.size, v.size || 1) >= 0.5;
   });
 }
+/* Ersatzfrage passend zum aktuellen Gesprächsschritt (nicht zufällig aus einer Liste) */
 function fallbackQuestion() {
-  return FALLBACK.find(q => !tooSimilar(q, qs)) || FALLBACK[Math.min(idx + 1, FALLBACK.length - 1)];
+  const step = THEMEN[Math.min(idx, THEMEN.length - 1)][1];
+  if (!tooSimilar(step, qs)) return step;
+  return FALLBACK.find(q => !tooSimilar(q, qs)) || step;
 }
 /* Antwort der KI prüfen: kurze Reaktion + genau eine Frage */
 function parseGenerated(text, answer = "") {
@@ -385,10 +394,10 @@ const THEMEN = [
   ["Frage, womit die Person am liebsten zu tun hat", "Arbeitest du lieber mit Menschen, mit Technik oder mit Zahlen?"],
   ["Frage nach dem Arbeitsumfeld: Büro, Werkstatt, draußen, Küche, Laden oder unterwegs.", "Wo würdest du am liebsten arbeiten: drinnen, draußen oder unterwegs?"],
   ["Frage nach der Arbeitsweise: allein oder im Team, nach Plan oder mit eigenen Ideen.", "Arbeitest du lieber allein oder zusammen mit anderen?"],
-  ["Frage nach bisherigen praktischen Erfahrungen", "Hast du schon mal etwas Praktisches gemacht, zum Beispiel in einem Praktikum oder Nebenjob?"],
+  ["Frage nach bisherigen praktischen Erfahrungen", "Hast du schon mal etwas Praktisches gemacht, zum Beispiel in der Schule, im Hobby oder bei einem Schülerpraktikum?"],
   ["Frage, was der Person bei einem Job wichtig ist: sicherer Job, Geld, Spaß, Sinn oder Aufstiegschancen.", "Was ist dir bei deinem späteren Job am wichtigsten?"],
   ["Frage, was die Person bei der Arbeit auf keinen Fall machen möchte.", "Was würdest du bei der Arbeit auf keinen Fall gern machen?"],
-  ["Frage nach dem Schulabschluss und wann die Ausbildung beginnen soll.", "Welchen Schulabschluss machst du, und wann möchtest du mit der Ausbildung starten?"]
+  ["Frage nach dem Schulabschluss, den die Person machen möchte.", "Welchen Schulabschluss möchtest du machen?"]
 ];
 async function generateQuestion() {
   const last = idx;                       // Index der gerade beantworteten Frage
@@ -397,10 +406,11 @@ async function generateQuestion() {
     { role: "system", content: COACH_SYSTEM +
       " Du duzt, fragst freundlich und einfach (maximal 18 Wörter) und nennst keine Berufe." },
     { role: "user", content:
-      "Bisherige Fragen:\n" + qs.slice(0, last + 1).map((q, i) => `${i + 1}. ${q}`).join("\n") +
+      "Bisheriges Gespräch (diese Themen sind schon geklärt):\n" +
+      qs.slice(0, last + 1).map((q, i) => `${i + 1}. ${q}` + (i < last ? ` -> ${(ans[i] || "keine Angabe").slice(0, 80)}` : "")).join("\n") +
       "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 160) +
       "\nThema: " + thema + "\nBeispiel: " + beispiel +
-      "\nDie Frage muss immer einen Bezug zur Berufswahl haben: Sie soll klären, welche Tätigkeiten, Stärken, Interessen oder welches Arbeitsumfeld zur Person passen. Nennt die Antwort Freunde oder Familie, frage zum Beispiel, was die Person dort gern macht oder wofür sie gebraucht wird." +
+      "\nDie Frage muss immer einen Bezug zur Berufswahl haben: Sie soll klären, welche Tätigkeiten, Stärken, Interessen oder welches Arbeitsumfeld zur Person passen. Frage nicht danach, ob die Person schon Fachwissen oder Erfahrung mit Fachthemen hat. Nennt die Antwort Freunde oder Familie, frage zum Beispiel, was die Person dort gern macht oder wofür sie gebraucht wird." +
       "\nGib genau diese zwei Zeilen aus:\nREAKTION: <max. 8 Wörter, greift nur die letzte Antwort auf; sonst leer>\nFRAGE: <eine kurze Frage, ähnlich dem Beispiel, endet mit ?>\nWiederhole keine bisherige Frage." }
   ];
   let ctl = null;
