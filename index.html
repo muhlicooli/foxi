@@ -398,7 +398,7 @@ async function generateQuestion() {
       " Du duzt, fragst freundlich und einfach (maximal 18 Wörter) und nennst keine Berufe." },
     { role: "user", content:
       "Bisherige Fragen:\n" + qs.slice(0, last + 1).map((q, i) => `${i + 1}. ${q}`).join("\n") +
-      "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 200) +
+      "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 160) +
       "\nThema: " + thema + "\nBeispiel: " + beispiel +
       "\nDie Frage muss immer einen Bezug zur Berufswahl haben: Sie soll klären, welche Tätigkeiten, Stärken, Interessen oder welches Arbeitsumfeld zur Person passen. Nennt die Antwort Freunde oder Familie, frage zum Beispiel, was die Person dort gern macht oder wofür sie gebraucht wird." +
       "\nGib genau diese zwei Zeilen aus:\nREAKTION: <max. 8 Wörter, greift nur die letzte Antwort auf; sonst leer>\nFRAGE: <eine kurze Frage, ähnlich dem Beispiel, endet mit ?>\nWiederhole keine bisherige Frage." }
@@ -409,7 +409,7 @@ async function generateQuestion() {
       ctl = new AbortController();
       const r = await fetch(WORKER_URL, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, max_tokens: 110, temperature: 0.7 }), signal: ctl.signal
+        body: JSON.stringify({ messages, max_tokens: 64, temperature: 0.7 }), signal: ctl.signal
       });
       if (!r.ok) {
         let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
@@ -419,7 +419,7 @@ async function generateQuestion() {
     }
     if (!engine) throw new Error("Modell noch nicht geladen");   // nicht auf den Download warten
     try { await engine.resetChat(); } catch (e) {}
-    const out = await engine.chat.completions.create({ messages, max_tokens: 110, temperature: 0.5 });
+    const out = await engine.chat.completions.create({ messages, max_tokens: 64, temperature: 0.5 });
     return out.choices[0]?.message?.content || "";
   };
   let timer;
@@ -729,20 +729,20 @@ async function evaluate() {
   try { if (pendingGen) await pendingGen; } catch (e) {}
   const n = idx + 1;
   const qa = qs.slice(0, n).map((q, i) =>
-    `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 220)}`).join("\n\n");
+    `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 180)}`).join("\n\n");
 
   const messages = [
     { role: "system", content: COACH_SYSTEM },
     { role: "user", content:
       "Das Gespräch mit der Person:\n\n" + qa +
       "\n\nAusbildungsberufe aus dem Magazin, nach Berufsfeldern:\n" + berufListe() +
-      "\n\nAufgabe: Wähle nur Berufe aus dieser Liste und schreibe sie genau so wie in der Liste. " +
-      "Erfinde keine Berufe und nenne keine Firmennamen. Nutze einfache Sprache, halte dich kurz, kein Markdown.\n" +
-      "Antworte genau in diesem Format:\n" +
-      "TOP 3:\n1. <Beruf> – <Warum passt er? 1 bis 2 kurze Sätze mit Bezug zu den Antworten>\n2. ...\n3. ...\n" +
-      "WEITERE PASSENDE BERUFE: <2 weitere Berufe, nur Namen>\n" +
-      "EHER WENIGER PASSEND: <2 Berufsfelder aus der Liste> – <ein kurzer Grund>\n" +
-      "SO PROBIERST DU ES AUS: <1 bis 2 Sätze: Praktikum, Schnuppertag oder Bewerbung>" }
+      "\n\nWähle nur Berufe aus der Liste und schreibe ihre Namen genau ab. Erfinde nichts. " +
+      "Keine Firmennamen, einfache Sprache, kurz, kein Markdown.\n" +
+      "Antworte genau so:\n" +
+      "TOP 3:\n1. <Beruf> – <ein kurzer Satz, warum er zu den Antworten passt>\n2. ...\n3. ...\n" +
+      "WEITERE PASSENDE BERUFE: <2 Namen>\n" +
+      "EHER WENIGER PASSEND: <2 Berufsfelder> – <kurzer Grund>\n" +
+      "SO PROBIERST DU ES AUS: <ein kurzer Satz zu Praktikum oder Schnuppertag>" }
   ];
 
   let full = "";
@@ -752,7 +752,7 @@ async function evaluate() {
     try {
       const r = await fetch(WORKER_URL, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, max_tokens: 550, temperature: 0.6 }), signal: ctl.signal
+        body: JSON.stringify({ messages, max_tokens: 220, temperature: 0.6 }), signal: ctl.signal
       });
       if (!r.ok) {
         let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
@@ -768,7 +768,7 @@ async function evaluate() {
       full = "";
       const en = await getEngine((t, pct) => { $("result").textContent = t; bg(t, pct); });
       try { await en.resetChat(); } catch (e) {}
-      const stream = await en.chat.completions.create({ messages, stream: true, max_tokens: 550, temperature: 0.6 });
+      const stream = await en.chat.completions.create({ messages, stream: true, max_tokens: 220, temperature: 0.6 });
       for await (const chunk of stream) {
         const d = chunk.choices[0]?.delta?.content;
         if (d) { full += d; $("result").textContent = full; }
