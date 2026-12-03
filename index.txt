@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foxis Berufe-Check</title>
+<style>
+:root { --head:"Source Sans Pro","Source Sans 3","Segoe UI",system-ui,sans-serif; --body:"Source Sans Pro","Source Sans 3","Segoe UI",system-ui,-apple-system,sans-serif; }
+
+  :root {
+    color-scheme: light;
+    --navy:#003366; --navy-2:#335c85; --navy-3:#b0c4d6; --navy-4:#ccd7e6; --navy-5:#e3ebf5;
+    --green:#56bd66; --green-d:#247929; --green-l:#e4f1e4;
+    --teal:#4ba490; --lime:#afcc7a;
+    --error:#d54048; --error-l:#f7d9da; --warn:#fdc600;
+    --grey:#eff3f6; --ink:#003366;
+    --r-btn:24px; --r-card:18px; --r-field:12px;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 18px; }
+  body {
+    margin:0; min-height:100vh; color:var(--ink); background:#fff;
+    font-family:var(--body);
+    line-height:1.5;
+  }
+  .topbar { height:8px; background:linear-gradient(90deg,var(--navy),var(--teal),var(--lime)); }
+  header.site { background:#fff; border-bottom:1px solid var(--navy-4); }
+  header.site .in { max-width:960px; margin:0 auto; padding:16px 20px; }
+  header.site .eyebrow { font-size:.8rem; letter-spacing:.06em; text-transform:uppercase; color:var(--navy-2); font-weight:600; }
+  h1 { margin:2px 0 0; font-size:2rem; line-height:1.15; font-weight:700; color:var(--navy); }
+  .sub { margin:4px 0 0; color:var(--navy-2); }
+
+  main { max-width:960px; margin:0 auto; padding:24px 20px 40px; }
+
+  /* Fuchs und Sprechblase */
+  .stage { display:flex; gap:20px; align-items:center; }
+  .fox { flex:0 0 170px; }
+  .fox svg { width:100%; height:auto; display:block; overflow:visible; animation: bob 3s ease-in-out infinite; }
+  @keyframes bob { 0%,100%{ transform:translateY(0) } 50%{ transform:translateY(-5px) } }
+  .eye { transform-box: fill-box; transform-origin: center; animation: blink 4.5s infinite; }
+  @keyframes blink { 0%,93%,100%{ transform:scaleY(1) } 96%{ transform:scaleY(.1) } }
+  #mouthOpen { opacity:0; transform-box: fill-box; transform-origin: 50% 0; }
+  .talking #mouthOpen { opacity:1; animation: talk .26s ease-in-out infinite alternate; }
+  .talking #smile { opacity:0; }
+  @keyframes talk { from{ transform:scaleY(.25) } to{ transform:scaleY(1) } }
+  .talking .ear { animation: wig .35s ease-in-out infinite alternate; }
+  .ear { transform-box: fill-box; transform-origin: 50% 100%; }
+  @keyframes wig { from{ transform:rotate(-3deg) } to{ transform:rotate(3deg) } }
+  .thinking svg { animation: think 1.8s ease-in-out infinite; }
+  @keyframes think { 0%,100%{ transform:rotate(-5deg) } 50%{ transform:rotate(5deg) } }
+
+  .bubble { position:relative; flex:1; background:var(--navy-5); border-radius:var(--r-card);
+            padding:20px 24px 16px; box-shadow:0 4px 20px -5px rgba(0,0,0,.25); }
+  .bubble::before { content:""; position:absolute; left:-9px; top:44px; width:20px; height:20px;
+                    background:var(--navy-5); transform:rotate(45deg); }
+  #bubbleText { font-size:1.35rem; line-height:1.4; font-weight:600; }
+  .tools { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+
+  .panel { background:#fff; border:1px solid var(--navy-4); border-radius:var(--r-card);
+           padding:24px; margin-top:24px; box-shadow:0 4px 20px -5px rgba(0,0,0,.15); }
+  .hidden { display:none !important; }
+  .muted { color:var(--navy-2); }
+  .warn { color:var(--error); font-weight:700; }
+
+  /* Buttons wie auf ihk.de: Pille, Grün mit dunkelblauer Schrift */
+  button { --c:var(--navy-5); --t:var(--navy); --h:var(--navy-4);
+           font:inherit; font-weight:600; border:0; border-radius:var(--r-btn); padding:12px 26px;
+           cursor:pointer; color:var(--t); background:var(--c);
+           transition: background .15s, box-shadow .15s; }
+  button:hover:not(:disabled) { background:var(--h); }
+  button:focus-visible, select:focus-visible, textarea:focus-visible { outline:3px solid var(--navy); outline-offset:2px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.go { --c:var(--green); --h:#6fcb7e; font-size:1.05rem; padding:14px 30px; }
+  button.rec { --c:var(--navy); --t:#fff; --h:var(--navy-2); }
+  button.rec.on { --c:var(--error); --h:#c0343c; animation: pulse 1.2s ease-in-out infinite; }
+  #hear { display:none; width:14px; height:14px; border-radius:50%; background:#b8b8b8; flex:0 0 auto; }
+  #hear.wait { display:inline-block; background:#b8b8b8; }
+  #hear.hear { display:inline-block; background:#2fb344; animation: pulse .7s ease-in-out infinite; }
+  button.small { padding:6px 16px; font-size:.85rem; border-radius:18px; --c:#fff; box-shadow:inset 0 0 0 1px var(--navy-3); }
+  button.small:hover:not(:disabled) { background:var(--navy-4); }
+  @keyframes pulse { 0%,100%{ opacity:1 } 50%{ opacity:.75 } }
+
+  .row { display:flex; gap:12px; margin-top:16px; flex-wrap:wrap; align-items:center; }
+  .spacer { flex:1; }
+  select { font:inherit; padding:10px 14px; border-radius:var(--r-field); border:1px solid var(--navy-3); background:#fff; color:var(--navy); max-width:100%; }
+
+  textarea { width:100%; min-height:150px; font:inherit; font-size:1.05rem; padding:14px 16px;
+             border-radius:var(--r-field); border:1px solid var(--navy-3); background:#fff; color:var(--navy); resize:vertical; }
+  textarea:focus { border-color:var(--navy); }
+  progress { width:100%; height:12px; accent-color:var(--green); }
+  #bgBox { margin:0 0 14px; padding:10px 14px; background:var(--grey); border-radius:var(--r-field); }
+
+  #progLabel { font-weight:700; }
+  .dots { display:flex; gap:6px; margin:10px 0 18px; flex-wrap:wrap; }
+  .dot { width:36px; height:6px; border-radius:3px; background:var(--navy-4); transition: background .2s; }
+  .dot.done { background:var(--teal); }
+  .dot.now { background:var(--navy); }
+
+  #result { white-space:pre-wrap; line-height:1.6; font-size:1.05rem; }
+  h2 { margin:0 0 10px; color:var(--navy); font-size:1.6rem; }
+  h3 { margin:22px 0 4px; color:var(--navy); font-size:1.2rem; }
+  .firms { margin-top:12px; padding:14px 16px; background:var(--grey); border-radius:var(--r-field);
+           border-left:8px solid var(--green); }
+  .firm { margin:4px 0 4px 4px; line-height:1.4; }
+  .firm small { color:var(--navy-2); }
+  .firm .weblink { color:var(--navy); font-weight:600; white-space:nowrap; text-decoration:underline; }
+  .firm .weblink:hover { color:var(--green-d); }
+  .src { margin-top:16px; font-size:.85rem; color:var(--navy-2); }
+
+
+  @media (max-width:640px) {
+    html { font-size:16px; }
+    .stage { flex-direction:column; gap:22px; align-items:flex-start; }
+    .fox { flex-basis:auto; width:130px; }
+    .bubble::before { left:40px; top:-9px; }
+    .bubble { width:100%; }
+    h1 { font-size:1.6rem; }
+    .dot { width:22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"></div>
+<header class="site"><div class="in">
+  <div class="eyebrow">Berufsorientierung</div>
+  <h1>Foxis Berufe-Check</h1>
+  <p class="sub">Finde heraus, welche Ausbildung zu dir passen könnte.</p>
+</div></header>
+
+<main>
+
+  <div class="stage">
+    <div class="fox" id="fox">
+      <svg viewBox="0 0 200 200" role="img" aria-label="Foxi, der Fuchs">
+        <g class="ear"><path d="M32 96 L26 18 L88 58 Z" fill="#f58a1f"/><path d="M42 84 L38 42 L74 62 Z" fill="#ffb4c8"/></g>
+        <g class="ear"><path d="M168 96 L174 18 L112 58 Z" fill="#f58a1f"/><path d="M158 84 L162 42 L126 62 Z" fill="#ffb4c8"/></g>
+        <path d="M18 112 Q18 52 100 52 Q182 52 182 112 Q182 172 100 178 Q18 172 18 112 Z" fill="#f58a1f"/>
+        <path d="M24 122 Q62 112 100 138 Q138 112 176 122 Q164 172 100 177 Q36 172 24 122 Z" fill="#fff8ea"/>
+        <circle cx="46" cy="128" r="9" fill="#ff8fb3" opacity=".55"/>
+        <circle cx="154" cy="128" r="9" fill="#ff8fb3" opacity=".55"/>
+        <g class="eye"><circle cx="70" cy="100" r="12" fill="#2b2118"/><circle cx="74" cy="96" r="4" fill="#fff"/></g>
+        <g class="eye"><circle cx="130" cy="100" r="12" fill="#2b2118"/><circle cx="134" cy="96" r="4" fill="#fff"/></g>
+        <ellipse cx="100" cy="128" rx="10" ry="7.5" fill="#2b2118"/>
+        <path id="smile" d="M86 141 Q100 154 114 141" fill="none" stroke="#2b2118" stroke-width="3.5" stroke-linecap="round"/>
+        <ellipse id="mouthOpen" cx="100" cy="146" rx="10" ry="8.5" fill="#b3263e"/>
+      </svg>
+    </div>
+    <div class="bubble">
+      <div id="bubbleText"></div>
+    </div>
+  </div>
+
+  <!-- Start / Laden -->
+  <section id="start" class="panel">
+    <p class="muted">Foxi stellt dir bis zu 10 kurze Fragen. Du kannst tippen oder sprechen. Für die Auswertung werden deine Antworten an einen KI-Dienst geschickt (Cloudflare Workers AI). Bitte gib keine Namen oder privaten Daten an.</p>
+    <p class="muted" id="micNote">Die Spracheingabe nutzt die im Browser eingebaute Erkennung. Je nach Browser kann dabei ein Erkennungsdienst des Browserherstellers Audio verarbeiten. Falls dein Browser das nicht unterstützt, tippe bitte deine Antworten.</p>
+    <p id="gpuWarn" class="warn hidden">Dein Browser kann kein WebGPU, und es ist kein KI-Server eingerichtet. Bitte nutze aktuelles Chrome oder Edge am Computer.</p>
+    <div class="row">
+      <label for="region" class="muted">Wo suchst du eine Ausbildung?</label>
+      <select id="region"></select>
+    </div>
+    <div class="row"><button id="startBtn" class="go">Los geht’s</button></div>
+    <div id="loadBox" class="hidden" style="margin-top:18px">
+      <div id="loadLabel" class="muted">Lade ...</div>
+      <progress id="loadBar" max="100" value="0"></progress>
+    </div>
+  </section>
+
+  <!-- Spiel -->
+  <section id="game" class="panel hidden">
+    <div id="bgBox" class="hidden"><div id="bgLabel" class="muted"></div><progress id="bgBar" max="100" value="0"></progress></div>
+    <div id="progLabel"></div>
+    <div id="dots" class="dots"></div>
+    <textarea id="answer" placeholder="Tippe deine Antwort oder sprich sie ins Mikrofon ..."></textarea>
+    <div class="row">
+      <button id="recBtn" class="rec" type="button">Antwort sprechen</button>
+      <span id="hear" title="Grün = ich höre deine Sprache"></span>
+      <span id="status" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="finishBtn" class="small hidden">Schon jetzt auswerten</button>
+      <button id="nextBtn" class="go">Weiter</button>
+    </div>
+  </section>
+
+  <!-- Ergebnis -->
+  <section id="resultCard" class="panel hidden">
+    <h2>Deine Berufsideen</h2>
+    <div id="result"></div>
+    <div id="firms" class="hidden"></div>
+    <div id="src" class="src"></div>
+    <div class="row"><span class="spacer"></span><button id="restartBtn" class="go" disabled>Nochmal von vorn</button></div>
+  </section>
+</main>
+
+<script type="module">
+/* Adresse deines Cloudflare Workers (siehe Anleitung), z. B. "https://foxi-ki.DEINNAME.workers.dev" */
+const WORKER_URL = "https://foxi-ki.similde-mair.workers.dev";
+/* Schwere Bibliotheken werden erst bei Bedarf geladen */
+const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm";
+
+const $ = id => document.getElementById(id);
+const fox = $("fox");
+
+/* ---------- Magazin-Daten laden (Datei sprungbrett-data.js) ---------- */
+let BERUFE = [], FELDER = [], REGIONEN = [], SOURCE = { titel: "", herausgeber: "", gebiet: "" };
+let dataOk = false;
+try {
+  const m = await import("./sprungbrett-data.js");
+  BERUFE = m.BERUFE; FELDER = m.FELDER; REGIONEN = m.REGIONEN; SOURCE = m.SOURCE;
+  dataOk = true;
+} catch (e) {
+  $("loadBox").classList.remove("hidden");
+  $("loadLabel").innerHTML = '<span class="warn">Die Datei sprungbrett-data.js fehlt. Bitte lege sie in denselben Ordner wie index.html.</span>';
+  $("startBtn").disabled = true;
+}
+
+/* Berufsnamen ohne Gender-Zusätze: "Industriemechaniker/in" -> "Industriemechaniker" */
+const core = n => n.replace(/\/[^\s,.;:()]*/g, "").replace(/\s+/g, " ").trim();
+
+const regionSel = $("region");
+regionSel.innerHTML = '<option value="alle">Überall im Magazin-Gebiet</option>' +
+  REGIONEN.map(r => `<option value="${r}">${r}</option>`).join("");
+
+/* ---------- Coach-Prompt (aus deinem Prompt) ---------- */
+const COACH_SYSTEM =
+  "Du bist ein Berufsorientierungs-Coach. " +
+  `Grundlage sind die Ausbildungsberufe und Unternehmen aus dem Ausbildungsmagazin „${SOURCE.titel}“ der ${SOURCE.herausgeber}. ` +
+  "Du sprichst Deutsch in einfacher Sprache und hältst dich kurz. " +
+  "Du stellst nacheinander maximal 10 kurze Fragen, immer nur eine Frage gleichzeitig. " +
+  "Du fragst zunächst nicht nach konkreten Berufen. " +
+  "Die Person ist Schüler oder Schülerin der 8. oder 9. Klasse (13 bis 15 Jahre) und hat noch keine Berufserfahrung. " +
+  "Sprich so, dass Jugendliche dich verstehen, ohne Fachwörter, und frage nur nach Dingen, die sie aus Schule, Hobbys und Alltag kennen.";
+
+const FIRST_QUESTION = "Welche Schulfächer oder Themen machen dir am meisten Spaß?";
+const FALLBACK = [
+  FIRST_QUESTION,
+  "Was machst du in deiner Freizeit am liebsten?",
+  "Arbeitest du lieber mit Menschen, mit Technik, mit Zahlen oder kreativ?",
+  "Arbeitest du lieber allein oder im Team?",
+  "Wo bist du am liebsten: drinnen, in einer Werkstatt, draußen oder unterwegs?",
+  "Was sagen deine Freunde, was du richtig gut kannst?",
+  "Machst du lieber Dinge nach Plan oder entwickelst du eigene Ideen?",
+  "Was ist dir bei der Arbeit am wichtigsten: Geld, ein sicherer Job, Spaß oder etwas Sinnvolles?",
+  "Was würdest du bei der Arbeit gar nicht gern machen?",
+  "Wie sieht für dich ein richtig guter Arbeitstag aus?"
+];
+const MAX_Q = 10;
+
+/* ---------- Zustand ---------- */
+let engine = null;
+let idx = 0, qs = [], ans = [];
+let recording = false, busy = false;
+const LLM_ID = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
+
+/* ---------- Foxi schreibt nur (keine Sprachausgabe) ---------- */
+function stopSpeaking() {}
+function say(text) { $("bubbleText").textContent = text; }
+
+say("Hallo, ich bin Foxi! Ich stelle dir bis zu 10 kurze Fragen und suche dann passende Ausbildungsberufe für dich.");
+if (!navigator.gpu && !WORKER_URL) $("gpuWarn").classList.remove("hidden");
+
+/* ---------- Modelle laden ---------- */
+$("startBtn").onclick = () => {
+  if (!dataOk || (!navigator.gpu && !WORKER_URL)) return;
+  stopSpeaking();
+  $("start").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  startGame();
+  preloadAll();
+};
+
+/* ---------- Modelle laden (im Hintergrund, nur einmal) ---------- */
+let engPromise = null;
+function bg(text, pct) {
+  $("bgBox").classList.remove("hidden");
+  $("bgLabel").textContent = text;
+  if (pct != null) $("bgBar").value = pct;
+}
+function getEngine(onStatus = bg) {
+  if (engine) return Promise.resolve(engine);
+  if (engPromise) return engPromise;
+  engPromise = (async () => {
+    if (!navigator.gpu) throw new Error("Kein WebGPU auf diesem Gerät.");
+    const webllm = await import(WEBLLM_URL);
+    // Safari und manche GPUs kennen kein "shader-f16": dann die f32-Variante des Modells nehmen
+    let id = LLM_ID;
+    try {
+      const ad = await navigator.gpu.requestAdapter();
+      if (ad && !ad.features.has("shader-f16")) id = LLM_ID.replace("q4f16_1", "q4f32_1");
+    } catch (e) {}
+    engine = await webllm.CreateMLCEngine(id, {
+      initProgressCallback: p => onStatus("Foxi holt sein Gehirn ... " + Math.round(p.progress * 100) + " %", p.progress * 100)
+    });
+    return engine;
+  })();
+  engPromise.catch(() => { engPromise = null; });
+  return engPromise;
+}
+/* Beim Start wird nur das lokale Sprachmodell geladen, falls kein Server eingerichtet ist. */
+async function preloadAll() {
+  if (WORKER_URL || !navigator.gpu) return;   // mit Server wird nichts heruntergeladen (schont Handys)
+  try { await getEngine(); } catch (e) { bg("Das lokale Sprachmodell konnte nicht geladen werden: " + e.message, 0); return; }
+  bg("Alles bereit.", 100);
+  setTimeout(() => $("bgBox").classList.add("hidden"), 2500);
+}
+
+/* ---------- Spielablauf: Coach stellt die Fragen ---------- */
+function startGame() {
+  idx = 0; qs = [FIRST_QUESTION]; ans = [""];
+  showQuestion();
+}
+function showQuestion(prefix = "") {
+  $("progLabel").textContent = `Frage ${idx + 1} von ${MAX_Q}`;
+  $("dots").innerHTML = "";
+  for (let i = 0; i < MAX_Q; i++) {
+    const d = document.createElement("span");
+    d.className = "dot" + (i < idx ? " done" : i === idx ? " now" : "");
+    $("dots").appendChild(d);
+  }
+  $("answer").value = ans[idx] || "";
+  $("nextBtn").textContent = idx === MAX_Q - 1 ? "Auswerten" : "Weiter";
+  $("nextBtn").disabled = false;
+  $("finishBtn").classList.toggle("hidden", idx < 4);   // ab Frage 5 vorzeitig auswerten
+  $("status").textContent = "";
+  say(prefix + qs[idx], true);
+}
+function saveCurrent() { ans[idx] = $("answer").value.trim(); }
+
+function historyText() {
+  return qs.slice(0, idx).map((q, i) =>
+    `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 220)}`).join("\n");
+}
+
+/* Fragen: Frage 1 ist fest, ab Frage 2 formuliert die KI die nächste Frage passend zur letzten Antwort.
+   Ist die KI zu langsam, nicht erreichbar oder wiederholt sich, nimmt Foxi eine Frage aus der festen Liste. */
+const REACTIONS = ["Cool!", "Spannend!", "Aha, verstehe!", "Super!", "Interessant!", "Danke dir!", "Gut zu wissen!", "Mhm, okay!", "Klasse!"];
+const GEN_TIMEOUT_MS = () => (WORKER_URL ? 15000 : 15000);
+let pendingGen = null, genInfo = "";
+const DEBUG = /[?&]debug/.test(location.search);
+
+const words = t => new Set(t.toLowerCase().replace(/[^a-zäöüß ]/g, " ").split(/\s+/).filter(w => w.length > 3));
+/* Ähnlichkeit: Wortstämme, ohne Füllwörter, die in fast jeder Frage vorkommen */
+const SIM_STOP = new Set(["arbeitest","arbeiten","lieber","liebsten","gerne","gefällt","besonders","möchtest","würdest","machst","hast","schon","dein","deine","deinem","deiner","später","wichtig","wichtigsten","bist","magst","willst","wirst","kannst","gern","mehr","eher","oder","wenn","welche","welcher","welches","dabei","dann","auch","noch","sehr"]);
+const simWords = t => new Set(t.toLowerCase().replace(/[^a-zäöüß ]/g, " ").split(/\s+/)
+  .filter(w => w.length > 3 && !SIM_STOP.has(w)).map(w => w.slice(0, 6)));
+function tooSimilar(q, asked) {
+  const w = simWords(q);
+  if (!w.size) return true;
+  return asked.some(a => {
+    const v = simWords(a); let common = 0;
+    for (const x of w) if (v.has(x)) common++;
+    return common / Math.min(w.size, v.size || 1) >= 0.5;
+  });
+}
+/* Ersatzfrage passend zum aktuellen Gesprächsschritt (nicht zufällig aus einer Liste) */
+function fallbackQuestion() {
+  const step = THEMEN[Math.min(idx, THEMEN.length - 1)][1];
+  if (!tooSimilar(step, qs)) return step;
+  return FALLBACK.find(q => !tooSimilar(q, qs)) || step;
+}
+/* Antwort der KI prüfen: kurze Reaktion + genau eine Frage */
+function parseGenerated(text, answer = "") {
+  const t = (text || "").replace(/["„“]/g, "").trim();
+  let reaction = "", question = "";
+  const mq = t.match(/FRAGE:\s*([^\n]+)/i);
+  const mr = t.match(/REAKTION:\s*([^\n]+)/i);
+  if (mq) { question = mq[1].trim(); reaction = mr ? mr[1].trim() : ""; }
+  else {                                   // Notfall: letzte Frage im Text suchen
+    const flat = t.replace(/\s+/g, " ");
+    const q = flat.lastIndexOf("?");
+    if (q < 0) return null;
+    let st = Math.max(flat.lastIndexOf(". ", q), flat.lastIndexOf("! ", q), flat.lastIndexOf("? ", q - 1));
+    st = st < 0 ? 0 : st + 2;
+    question = flat.slice(st, q + 1).trim();
+  }
+  if (!question.endsWith("?") || question.length < 12 || question.length > 240) return null;
+  if (/^(du (brauchst|bist|magst|willst|hast)|dein|deine)\b/i.test(question)) return null;
+  if (tooSimilar(question, qs)) return null;
+  // Reaktion nur behalten, wenn sie kurz ist und sich auf die Antwort bezieht
+  const aw = words(answer);
+  const grounded = [...words(reaction)].some(w => [...aw].some(x => x.slice(0, 4) === w.slice(0, 4)));
+  const bad = /\b(brauchst|kaufen|musst|solltest)\b/i.test(reaction);
+  if (reaction.length > 90 || !/[.!]$/.test(reaction) || !grounded || bad) reaction = "";
+  return { reaction, question };
+}
+/* Was ein Berufsberater im jeweiligen Gesprächsschritt klärt (Frage 2 bis 10) */
+const THEMEN = [
+  ["Greife ein Stichwort aus der letzten Antwort auf und frage nach, was genau daran gefällt, und zwar so, dass die Antwort etwas über passende Tätigkeiten oder Stärken für die Berufswahl verrät.", "Was gefällt dir an Mathe besonders?"],
+  ["Frage nach einer Stärke der Person.", "Wobei fragen dich andere gern um Hilfe?"],
+  ["Frage, womit die Person am liebsten zu tun hat", "Arbeitest du lieber mit Menschen, mit Technik oder mit Zahlen?"],
+  ["Frage nach dem Arbeitsumfeld: Büro, Werkstatt, draußen, Küche, Laden oder unterwegs.", "Wo würdest du am liebsten arbeiten: drinnen, draußen oder unterwegs?"],
+  ["Frage nach der Arbeitsweise: allein oder im Team, nach Plan oder mit eigenen Ideen.", "Arbeitest du lieber allein oder zusammen mit anderen?"],
+  ["Frage nach bisherigen praktischen Erfahrungen", "Hast du schon mal etwas Praktisches gemacht, zum Beispiel in der Schule, im Hobby oder bei einem Schülerpraktikum?"],
+  ["Frage, was der Person bei einem Job wichtig ist: sicherer Job, Geld, Spaß, Sinn oder Aufstiegschancen.", "Was ist dir bei deinem späteren Job am wichtigsten?"],
+  ["Frage, was die Person bei der Arbeit auf keinen Fall machen möchte.", "Was würdest du bei der Arbeit auf keinen Fall gern machen?"],
+  ["Frage nach dem Schulabschluss, den die Person machen möchte.", "Welchen Schulabschluss möchtest du machen?"]
+];
+async function generateQuestion() {
+  const last = idx;                       // Index der gerade beantworteten Frage
+  const [thema, beispiel] = THEMEN[Math.min(last, THEMEN.length - 1)];
+  const messages = [
+    { role: "system", content: COACH_SYSTEM +
+      " Du duzt, fragst freundlich und einfach (maximal 25 Wörter) und nennst keine Berufe." },
+    { role: "user", content:
+      "Bisheriges Gespräch (diese Themen sind schon geklärt):\n" +
+      qs.slice(0, last + 1).map((q, i) => `${i + 1}. ${q}` + (i < last ? ` -> ${(ans[i] || "keine Angabe").slice(0, 80)}` : "")).join("\n") +
+      "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 160) +
+      "\nThema: " + thema + "\nBeispiel: " + beispiel +
+      "\nDie Frage muss immer einen Bezug zur Berufswahl haben: Sie soll klären, welche Tätigkeiten, Stärken, Interessen oder welches Arbeitsumfeld zur Person passen. Frage nicht danach, ob die Person schon Fachwissen oder Erfahrung mit Fachthemen hat. Nennt die Antwort Freunde oder Familie, frage zum Beispiel, was die Person dort gern macht oder wofür sie gebraucht wird." +
+      "\nGib genau diese zwei Zeilen aus:\nREAKTION: <ein kurzer Satz mit höchstens 12 Wörtern, der ein Wort oder eine Aussage aus der letzten Antwort aufgreift, zum Beispiel: Mathe macht dir also Spaß!>\nFRAGE: <eine Frage, ähnlich dem Beispiel, darf auch etwas länger sein, endet mit ?>\nWiederhole keine bisherige Frage." }
+  ];
+  let ctl = null;
+  const call = async () => {
+    if (WORKER_URL) {
+      ctl = new AbortController();
+      const r = await fetch(WORKER_URL, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages, max_tokens: 100, temperature: 0.7 }), signal: ctl.signal
+      });
+      if (!r.ok) {
+        let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
+        throw new Error("server " + r.status + (d ? ": " + d : ""));
+      }
+      return (await r.json()).text;
+    }
+    if (!engine) throw new Error("Modell noch nicht geladen");   // nicht auf den Download warten
+    try { await engine.resetChat(); } catch (e) {}
+    const out = await engine.chat.completions.create({ messages, max_tokens: 100, temperature: 0.5 });
+    return out.choices[0]?.message?.content || "";
+  };
+  let timer;
+  const timeout = new Promise((_, rej) => { timer = setTimeout(() => {
+    try { if (ctl) ctl.abort(); else if (engine) engine.interruptGenerate(); } catch (e) {}
+    rej(new Error("timeout"));
+  }, GEN_TIMEOUT_MS()); });
+  const job = call();
+  pendingGen = job.catch(() => {});
+  try {
+    const raw = await Promise.race([job, timeout]);
+    const res = parseGenerated(raw, ans[last] || "");
+    genInfo = res ? "KI-Frage ok" : "KI-Antwort nicht brauchbar: " + JSON.stringify(raw).slice(0, 200);
+    return res;
+  }
+  catch (e) { genInfo = "KI-Fehler: " + e.message; return null; }
+  finally { clearTimeout(timer); }
+}
+
+$("nextBtn").onclick = async () => {
+  if (recording || busy) return;
+  saveCurrent();
+  if (idx >= MAX_Q - 1) { evaluate(); return; }
+  busy = true;
+  $("nextBtn").disabled = true; $("finishBtn").disabled = true;
+  $("status").textContent = "Foxi überlegt sich die nächste Frage ...";
+  fox.classList.add("thinking");
+  let res = null;
+  try { res = await generateQuestion(); } catch (e) {}
+  fox.classList.remove("thinking");
+  $("finishBtn").disabled = false;
+  busy = false;
+  const reaction = res && res.reaction ? res.reaction : REACTIONS[idx % REACTIONS.length];
+  qs.push(res ? res.question : fallbackQuestion()); ans.push("");
+  idx++;
+  showQuestion(reaction + " ");
+  if (DEBUG) $("status").textContent = genInfo;
+};
+$("finishBtn").onclick = () => {
+  if (recording || busy) return;
+  saveCurrent();
+  evaluate();
+};
+
+/* ---------- Spracheingabe: ausschließlich Browser-Spracherkennung ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const isSafari = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+let srSession = null;
+if (!SR) {
+  $("recBtn").disabled = true;
+  $("recBtn").title = "Dieser Browser unterstützt keine Spracheingabe.";
+}
+function recUiOn() {
+  recording = true;
+  $("recBtn").textContent = "Fertig!"; $("recBtn").classList.add("on");
+  $("status").textContent = "Mikrofon wird gestartet ...";
+}
+function recUiOff() {
+  recording = false;
+  $("recBtn").textContent = "Antwort sprechen"; $("recBtn").classList.remove("on");
+  setHear("off");
+}
+/* Anzeige: grau = Mikrofon an, grün = Sprache wird erkannt */
+function setHear(state) { $("hear").className = state === "off" ? "" : state; }
+function srErrorText(code) {
+  switch (code) {
+    case "not-allowed":
+      return "Das Mikrofon ist für diese Seite blockiert. Safari am Mac: Safari > Einstellungen > Websites > Mikrofon (und Spracherkennung) > für diese Seite „Erlauben“. iPhone/iPad: Einstellungen > Safari > Mikrofon, oder über das „aA“-Menü > Website-Einstellungen. Danach Seite neu laden.";
+    case "service-not-allowed":
+      return "Die Diktierfunktion deines Geräts ist aus. Mac: Systemeinstellungen > Tastatur > Diktat einschalten. iPhone/iPad: Einstellungen > Allgemein > Tastatur > Diktierfunktion aktivieren. Danach Seite neu laden. Oder tippe deine Antwort.";
+    case "audio-capture":
+      return "Es wurde kein Mikrofon gefunden oder es wird gerade von einer anderen App benutzt.";
+    case "network":
+      return "Der Spracherkennungsdienst ist gerade nicht erreichbar. Prüfe die Internetverbindung oder tippe deine Antwort.";
+    case "language-not-supported":
+      return "Deutsche Spracherkennung wird auf diesem Gerät nicht unterstützt. Bitte tippe deine Antwort.";
+    default:
+      return "Die Spracherkennung hat nicht geklappt (Fehler: " + code + "). Versuch es noch einmal oder tippe deine Antwort.";
+  }
+}
+function startSR() {
+  stopSpeaking();
+  const s = {
+    base: $("answer").value.trim(), finalText: "", got: false, started: false,
+    err: "", wantStop: false, finished: false, restarts: 0, noSpeech: 0,
+    rec: null, stopTimer: null, watchdog: null
+  };
+  srSession = s;
+  const render = interim => {
+    $("answer").value = (s.base + " " + s.finalText + interim).replace(/\s+/g, " ").trim();
+  };
+  const finish = () => {
+    if (s.finished) return;
+    s.finished = true;
+    clearTimeout(s.stopTimer); clearTimeout(s.watchdog);
+    if (srSession === s) srSession = null;
+    try { s.rec && s.rec.abort(); } catch (e) {}
+    recUiOff();
+    if (s.err) { $("status").textContent = srErrorText(s.err); return; }
+    if (!s.got) { $("status").textContent = "Ich habe nichts gehört. Versuch es noch einmal."; return; }
+    $("status").textContent = "Aufgeschrieben! Du kannst den Text noch ändern.";
+  };
+  s.finish = finish;
+  const begin = () => {
+    const rec = new SR();
+    s.rec = rec;
+    rec.lang = "de-DE"; rec.interimResults = true; rec.maxAlternatives = 1;
+    /* Safari: continuous ist unzuverlässig -> wir starten bei Bedarf selbst neu (siehe onend) */
+    rec.continuous = !isSafari;
+    const ready = () => {
+      if (s.finished) return;
+      s.started = true;
+      clearTimeout(s.watchdog);
+      if (!s.got) { setHear("wait"); $("status").textContent = "Mikrofon ist an. Sprich jetzt ..."; }
+    };
+    rec.onstart = ready;
+    rec.onaudiostart = ready;
+    rec.onspeechstart = () => { if (!s.finished) { s.started = true; setHear("hear"); $("status").textContent = "Ich höre dich ..."; } };
+    rec.onspeechend = () => { if (!s.finished) setHear("wait"); };
+    rec.onresult = e => {
+      if (s.finished) return;
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) s.finalText += r[0].transcript + " "; else interim += r[0].transcript;
+      }
+      s.got = true; s.started = true;
+      clearTimeout(s.watchdog);
+      setHear("hear");
+      $("status").textContent = "Ich verstehe dich ... Wenn du fertig bist, tippe auf „Fertig!“.";
+      render(interim);
+    };
+    rec.onerror = e => {
+      const code = e.error || "unknown";
+      if (code === "no-speech") { s.noSpeech++; return; }
+      if (code === "aborted") return;
+      s.err = code;
+      finish();
+    };
+    rec.onend = () => {
+      if (s.finished) return;
+      /* Browser hat von selbst beendet (Pause, Zeitlimit): weiterhören, bis „Fertig!“ gedrückt wird */
+      const giveUp = !s.got && s.noSpeech >= 2;
+      if (!s.wantStop && !s.err && s.started && !giveUp && s.restarts < 30) {
+        s.restarts++;
+        try { begin(); return; } catch (e) {}
+      }
+      finish();
+    };
+    rec.start();
+  };
+  try {
+    begin();
+    recUiOn();
+    /* Falls nach 4 s noch kein Signal vom Browser kam, ist meist die Erlaubnis das Problem */
+    s.watchdog = setTimeout(() => {
+      if (!s.started && !s.finished) {
+        $("status").textContent = "Noch kein Mikrofon-Signal. Hast du die Frage von Safari nach dem Mikrofon beantwortet? Sonst: Safari > Einstellungen > Websites > Mikrofon > „Erlauben“ und Seite neu laden.";
+      }
+    }, 4000);
+  } catch (e) {
+    srSession = null; recUiOff();
+    $("status").textContent = "Spracherkennung konnte nicht starten (" + (e && e.name || "Fehler") + "). Versuch es noch einmal oder tippe deine Antwort.";
+  }
+}
+
+$("recBtn").onclick = () => {
+  if (busy) return;
+  if (srSession) {
+    /* „Fertig!“: sauber stoppen und auf das letzte Ergebnis warten (onend), max. 1,5 s */
+    const s = srSession;
+    s.wantStop = true;
+    $("status").textContent = "Einen Moment ...";
+    try { s.rec.stop(); } catch (e) {}
+    s.stopTimer = setTimeout(s.finish, 1500);
+    return;
+  }
+  if (!SR) {
+    $("status").textContent = "Dieser Browser unterstützt keine Spracheingabe. Bitte tippe deine Antwort.";
+    return;
+  }
+  startSR();
+};
+
+/* ---------- Auswertung ---------- */
+function berufListe() {
+  // Kompakte Liste: je Berufsfeld die Berufsnamen (nur Berufe, zu denen das Magazin Betriebe nennt)
+  return FELDER.map((f, i) => {
+    const names = BERUFE.filter(b => b.f === i).map(b => core(b.n));
+    return names.length ? `${f}: ${names.join("; ")}` : "";
+  }).filter(Boolean).join("\n");
+}
+
+function isLetter(ch) { return !!ch && /[a-zäöüß]/i.test(ch); }
+/* Findet im Antworttext Berufe aus dem Magazin (in Reihenfolge des Auftretens) */
+function findBerufe(text) {
+  const t = text.replace(/\/[^\s,.;:()]*/g, "").toLowerCase();
+  let hits = [];
+  for (const b of BERUFE) {
+    const c = core(b.n).toLowerCase();
+    let from = 0, i;
+    while ((i = t.indexOf(c, from)) >= 0) {
+      if (!isLetter(t[i - 1]) && !isLetter(t[i + c.length])) { hits.push({ b, i, len: c.length }); break; }
+      from = i + 1;
+    }
+  }
+  // Fachinformatiker u. ä.: nur der Oberbegriff genannt -> Variante mit den meisten Betrieben
+  for (const base of new Set(BERUFE.map(b => core(b.n).split(" – ")[0]))) {
+    const variants = BERUFE.filter(b => core(b.n).split(" – ")[0] === base);
+    if (variants.length < 2 || hits.some(h => variants.includes(h.b))) continue;
+    const i = t.indexOf(base.toLowerCase());
+    if (i >= 0 && !isLetter(t[i - 1])) {
+      hits.push({ b: variants.sort((x, y) => y.b.length - x.b.length)[0], i, len: base.length });
+    }
+  }
+  hits.sort((a, b) => a.i - b.i || b.len - a.len);
+  const kept = []; let end = -1;
+  for (const h of hits) { if (h.i >= end) { kept.push(h.b); end = h.i + h.len; } }
+  return [...new Set(kept)];
+}
+
+const GENERIC = new Set(["kaufmann","kauffrau","fachkraft","fachmann","fachfrau","technologe","technologin","mechaniker","facharbeiter","fachangestellte","fachverkäufer"]);
+const STOP = new Set(["für","und","der","die","das","den","dem","im","in","von","mit","bau","zur","zum"]);
+function stemSet(txt) {
+  return new Set(txt.toLowerCase().replace(/\(m\/w\/d\)|\(w\/m\/d\)/g, " ").replace(/\/[^\s,.;:()]*/g, "")
+    .split(/[^a-zäöüß]+/).filter(w => w.length >= 4 && !STOP.has(w)).map(w => w.slice(0, 6)));
+}
+/* Unscharfe Suche: Berufe, deren Namensteile im Text vorkommen (falls das Modell die Namen nicht wörtlich schreibt) */
+function fuzzyBerufe(text, exclude) {
+  const ts = stemSet(text);
+  const scored = [];
+  for (const b of BERUFE) {
+    if (exclude.includes(b)) continue;
+    const toks = [...stemSet(core(b.n))];
+    if (!toks.length) continue;
+    let got = 0, tot = 0, key = false;
+    for (const t of toks) {
+      const w = GENERIC.has(t) || [...GENERIC].some(g => g.startsWith(t)) ? 0.3 : 1;
+      tot += w;
+      if (ts.has(t)) { got += w; if (w === 1) key = true; }
+    }
+    if (key && got / tot >= 0.6) scored.push({ b, sc: got / tot, n: b.b.length });
+  }
+  scored.sort((x, y) => y.sc - x.sc || y.n - x.n);
+  return scored.map(x => x.b);
+}
+
+function renderFirms(top) {
+  const box = $("firms");
+  box.innerHTML = "";
+  if (!top.length) { box.classList.add("hidden"); return; }
+  const reg = regionSel.value;
+  const h = document.createElement("h3");
+  h.textContent = "Hier kannst du dich melden (Praktikum, Schnuppertag, Ausbildung)";
+  box.appendChild(h);
+  const hint = document.createElement("div");
+  hint.className = "muted";
+  hint.textContent = "Diese Betriebe bilden laut Magazin aus. Über „Website suchen“ kommst du zur Suche nach dem Betrieb. Frag dort nach einem Praktikum oder Schnuppertag.";
+  box.appendChild(hint);
+  for (const b of top) {
+    let list = b.b.filter(x => reg === "alle" || x[4] === reg);
+    let note = "";
+    if (!list.length) { list = b.b; note = ` (in „${reg}“ nennt das Magazin keinen Betrieb, hier andere Regionen)`; }
+    const wrap = document.createElement("div");
+    wrap.className = "firms";
+    const t = document.createElement("strong");
+    t.textContent = b.n + note;
+    wrap.appendChild(t);
+    const shown = list.slice(0, 5);
+    for (const f of shown) {
+      const d = document.createElement("div");
+      d.className = "firm";
+      d.textContent = "• " + f[0] + " ";
+      const s = document.createElement("small");
+      s.textContent = `(${[f[1], f[2] + " " + f[3]].filter(Boolean).join(", ")})`;
+      d.appendChild(s);
+      const a = document.createElement("a");
+      a.href = "https://www.google.com/search?q=" + encodeURIComponent(f[0] + " " + f[3] + " Ausbildung Praktikum");
+      a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.textContent = " Website suchen";
+      a.className = "weblink";
+      d.appendChild(a);
+      wrap.appendChild(d);
+    }
+    if (list.length > shown.length) {
+      const more = document.createElement("div");
+      more.className = "firm muted";
+      more.textContent = `… und ${list.length - shown.length} weitere im Magazin`;
+      wrap.appendChild(more);
+    }
+    box.appendChild(wrap);
+  }
+  box.classList.remove("hidden");
+}
+
+async function evaluate() {
+  busy = true;
+  $("game").classList.add("hidden");
+  $("resultCard").classList.remove("hidden");
+  $("restartBtn").disabled = true;
+  $("result").textContent = "";
+  $("firms").classList.add("hidden");
+  $("src").textContent = `Quelle der Berufe und Betriebe: ${SOURCE.titel}, ${SOURCE.herausgeber} (${SOURCE.gebiet}).`;
+  fox.classList.add("thinking");
+  say("Hmm, ich überlege ganz doll ... ");
+
+  try { if (pendingGen) await pendingGen; } catch (e) {}
+  const n = idx + 1;
+  const qa = qs.slice(0, n).map((q, i) =>
+    `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 180)}`).join("\n\n");
+
+  const messages = [
+    { role: "system", content: COACH_SYSTEM },
+    { role: "user", content:
+      "Das Gespräch mit der Person:\n\n" + qa +
+      "\n\nAusbildungsberufe aus dem Magazin, nach Berufsfeldern:\n" + berufListe() +
+      "\n\nWähle nur Berufe aus der Liste und schreibe ihre Namen genau ab. Erfinde nichts. " +
+      "Keine Firmennamen, einfache Sprache, kurz, kein Markdown.\n" +
+      "Antworte genau so:\n" +
+      "TOP 3:\n1. <Beruf> – <ein kurzer Satz, warum er zu den Antworten passt>\n2. ...\n3. ...\n" +
+      "WEITERE PASSENDE BERUFE: <2 Namen>\n" +
+      "EHER WENIGER PASSEND: <2 Berufsfelder> – <kurzer Grund>\n" +
+      "SO PROBIERST DU ES AUS: <ein kurzer Satz zu Praktikum oder Schnuppertag>" }
+  ];
+
+  let full = "";
+  const viaServer = async () => {
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 60000);
+    try {
+      const r = await fetch(WORKER_URL, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages, max_tokens: 220, temperature: 0.6 }), signal: ctl.signal
+      });
+      if (!r.ok) {
+        let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
+        throw new Error("Fehler " + r.status + (d ? ": " + d : ""));
+      }
+      const j = await r.json();
+      if (!j.text) throw new Error("Leere Antwort vom Server");
+      full = j.text; $("result").textContent = full;
+    } finally { clearTimeout(to); }
+  };
+  const viaLocal = async () => {
+    const run = async () => {
+      full = "";
+      const en = await getEngine((t, pct) => { $("result").textContent = t; bg(t, pct); });
+      try { await en.resetChat(); } catch (e) {}
+      const stream = await en.chat.completions.create({ messages, stream: true, max_tokens: 220, temperature: 0.6 });
+      for await (const chunk of stream) {
+        const d = chunk.choices[0]?.delta?.content;
+        if (d) { full += d; $("result").textContent = full; }
+      }
+    };
+    try { await run(); }
+    catch (e) {
+      if (!/dispos/i.test(e.message)) throw e;
+      try { await engine.unload(); } catch (e2) {}
+      engine = null; engPromise = null;
+      await run();
+    }
+  };
+  try {
+    if (WORKER_URL) {
+      try { await viaServer(); }
+      catch (e) {
+        const srv = "Server: " + e.message;
+        if (!navigator.gpu) throw new Error(srv);
+        $("result").textContent = "Der Server antwortet nicht (" + e.message + "), ich versuche es direkt auf deinem Gerät ...";
+        try { await viaLocal(); }
+        catch (e2) { throw new Error(srv + " | Lokal: " + e2.message); }
+      }
+    } else {
+      await viaLocal();
+    }
+    // Betriebe aus dem Magazin zu den Top-3-Berufen anhängen
+    const iTop = full.search(/TOP\s*3/i);
+    const iNext = full.search(/WEITERE PASSENDE/i);
+    const topPart = iTop >= 0 ? full.slice(iTop, iNext > iTop ? iNext : undefined) : full;
+    let top = findBerufe(topPart).slice(0, 3);
+    if (top.length < 3) top = [...top, ...findBerufe(full).filter(b => !top.includes(b))].slice(0, 3);
+    if (top.length < 3) top = [...top, ...fuzzyBerufe(topPart || full, top)].slice(0, 3);
+    renderFirms(top);
+    fox.classList.remove("thinking");
+    say("Fertig! Das sind meine Ideen für dich! ", true);
+  } catch (e) {
+    fox.classList.remove("thinking");
+    say("Oje, da ist etwas schiefgegangen. ");
+    $("result").textContent = "Auswertung fehlgeschlagen: " + e.message;
+  }
+  busy = false;
+  $("restartBtn").disabled = false;
+}
+
+$("restartBtn").onclick = () => {
+  $("resultCard").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  startGame();
+};
+</script>
+</body>
+</html>

@@ -419,8 +419,9 @@ async function generateQuestion() {
       ctl = new AbortController();
       const r = await fetch(WORKER_URL, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, max_tokens: 100, temperature: 0.7 }), signal: ctl.signal
+        body: JSON.stringify({ messages, max_tokens: 220, temperature: 0.6, big: true }), signal: ctl.signal
       });
+
       if (!r.ok) {
         let d = ""; try { d = (await r.json()).detail || ""; } catch (e) {}
         throw new Error("server " + r.status + (d ? ": " + d : ""));

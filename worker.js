@@ -1,8 +1,7 @@
-
 const ALLOWED_ORIGINS = ["https://muhlicooli.github.io"];
-const MODELS_FAST = ["@cf/meta/llama-3.1-8b-instruct-fp8"];
-const MODELS_BIG  = ["@cf/meta/llama-3.1-8b-instruct-fp8"];
-const MAX_CHARS = 6000; 
+const MODELS_FAST = ["@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-20b"];
+const MODELS_BIG  = ["@cf/qwen/qwen3.8-27b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
+const MAX_CHARS = 10000;   // Auswertung mit 10 Fragen + Berufsliste braucht ca. 6.400 bis 7.800 Zeichen
 
 export default {
   async fetch(req, env) {
