@@ -410,7 +410,7 @@ async function generateQuestion() {
       qs.slice(0, last + 1).map((q, i) => `${i + 1}. ${q}` + (i < last ? ` -> ${(ans[i] || "keine Angabe").slice(0, 80)}` : "")).join("\n") +
       "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 160) +
       "\nThema: " + thema + "\nBeispiel: " + beispiel +
-      "\nDie Frage muss immer einen Bezug zur Berufswahl haben: Sie soll klären, welche Tätigkeiten, Stärken, Interessen oder welches Arbeitsumfeld zur Person passen. Frage nicht danach, ob die Person schon Fachwissen oder Erfahrung mit Fachthemen hat. Nennt die Antwort Freunde oder Familie, frage zum Beispiel, was die Person dort gern macht oder wofür sie gebraucht wird." +
+      "\nDie Frage muss immer einen Bezug zur Berufswahl haben: Sie soll klären, welche Tätigkeiten, Stärken, Interessen oder welches Arbeitsumfeld zur Person passen. Frage nicht danach, ob die Person schon Fachwissen oder Erfahrung mit Fachthemen hat. Frage NIEMALS nach der Meinung oder den Plänen von Freunden oder Familie." +
       "\nGib genau diese zwei Zeilen aus:\nREAKTION: <ein kurzer Satz mit höchstens 12 Wörtern, der ein Wort oder eine Aussage aus der letzten Antwort aufgreift, zum Beispiel: Mathe macht dir also Spaß!>\nFRAGE: <eine Frage, ähnlich dem Beispiel, darf auch etwas länger sein, endet mit ?>\nWiederhole keine bisherige Frage." }
   ];
   let ctl = null;
