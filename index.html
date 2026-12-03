@@ -330,7 +330,7 @@ function saveCurrent() { ans[idx] = $("answer").value.trim(); }
 
 function historyText() {
   return qs.slice(0, idx).map((q, i) =>
-    `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 150)}`).join("\n");
+    `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 220)}`).join("\n");
 }
 
 /* Fragen: Frage 1 ist fest, ab Frage 2 formuliert die KI die nächste Frage passend zur letzten Antwort.
@@ -397,10 +397,10 @@ async function generateQuestion() {
     { role: "system", content: COACH_SYSTEM +
       " Du duzt, fragst freundlich und einfach (maximal 18 Wörter) und nennst keine Berufe." },
     { role: "user", content:
-      "Letzte Fragen:\n" + qs.slice(Math.max(0, last - 1), last + 1).map((q, i) => `${Math.max(0, last - 1) + i + 1}. ${q}`).join("\n") +
-      "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 150) +
+      "Bisherige Fragen:\n" + qs.slice(0, last + 1).map((q, i) => `${i + 1}. ${q}`).join("\n") +
+      "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 200) +
       "\nThema: " + thema + "\nBeispiel: " + beispiel +
-      "\nGib genau diese zwei Zeilen aus:\nREAKTION: <max. 8 Wörter, greift nur die letzte Antwort auf; sonst leer>\nFRAGE: <eine kurze Frage, ähnlich dem Beispiel, endet mit ?>\nWiederhole keine dieser Fragen." }
+      "\nGib genau diese zwei Zeilen aus:\nREAKTION: <max. 8 Wörter, greift nur die letzte Antwort auf; sonst leer>\nFRAGE: <eine kurze Frage, ähnlich dem Beispiel, endet mit ?>\nWiederhole keine bisherige Frage." }
   ];
   let ctl = null;
   const call = async () => {
@@ -728,7 +728,7 @@ async function evaluate() {
   try { if (pendingGen) await pendingGen; } catch (e) {}
   const n = idx + 1;
   const qa = qs.slice(0, n).map((q, i) =>
-    `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 150)}`).join("\n\n");
+    `Frage ${i + 1}: ${q}\nAntwort: ${(ans[i] || "(keine Angabe)").slice(0, 220)}`).join("\n\n");
 
   const messages = [
     { role: "system", content: COACH_SYSTEM },
