@@ -1,6 +1,9 @@
 const ALLOWED_ORIGINS = ["https://muhlicooli.github.io"];
-const MODELS_FAST = ["@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-20b"];
+const MODELS_FAST = ["@cf/meta/llama-3.1-8b-instruct-fast", "@cf/openai/gpt-oss-20b"];
 const MODELS_BIG  = ["@cf/qwen/qwen3.8-27b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
+
+
+
 const MAX_CHARS = 10000;   // Auswertung mit 10 Fragen + Berufsliste braucht ca. 6.400 bis 7.800 Zeichen
 
 export default {
@@ -50,7 +53,7 @@ export default {
     if (total > MAX_CHARS) return json({ error: "too long" }, 413);
 
     // Output-Tokens 
-    const max_tokens = Math.min(Math.max(Math.floor(Number(body.max_tokens) || 80), 1), 220);
+const max_tokens = Math.min(Math.max(Math.floor(Number(body.max_tokens) || 80), 1), 800);
     const temperature = Math.min(Math.max(Number(body.temperature) || 0.5, 0), 1);
 
     if (!env.AI) return json({ error: "ai failed", detail: "Bindung AI fehlt (Settings > Bindings > Workers AI, Name: AI)" }, 502);
