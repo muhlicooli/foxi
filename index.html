@@ -380,7 +380,7 @@ function parseGenerated(text, answer = "") {
 }
 /* Was ein Berufsberater im jeweiligen Gesprächsschritt klärt (Frage 2 bis 10) */
 const THEMEN = [
-  ["Greife ein Stichwort aus der letzten Antwort auf und frage nach, was genau daran gefällt.", "Was gefällt dir an Mathe besonders?"],
+  ["Greife ein Stichwort aus der letzten Antwort auf und frage nach, was genau daran gefällt, und zwar so, dass die Antwort etwas über passende Tätigkeiten oder Stärken für die Berufswahl verrät.", "Was gefällt dir an Mathe besonders?"],
   ["Frage nach einer Stärke der Person.", "Wobei fragen dich andere gern um Hilfe?"],
   ["Frage, womit die Person am liebsten zu tun hat", "Arbeitest du lieber mit Menschen, mit Technik oder mit Zahlen?"],
   ["Frage nach dem Arbeitsumfeld: Büro, Werkstatt, draußen, Küche, Laden oder unterwegs.", "Wo würdest du am liebsten arbeiten: drinnen, draußen oder unterwegs?"],
@@ -400,6 +400,7 @@ async function generateQuestion() {
       "Bisherige Fragen:\n" + qs.slice(0, last + 1).map((q, i) => `${i + 1}. ${q}`).join("\n") +
       "\nLetzte Antwort: " + (ans[last] || "(keine Angabe)").slice(0, 200) +
       "\nThema: " + thema + "\nBeispiel: " + beispiel +
+      "\nDie Frage muss immer einen Bezug zur Berufswahl haben: Sie soll klären, welche Tätigkeiten, Stärken, Interessen oder welches Arbeitsumfeld zur Person passen. Nennt die Antwort Freunde oder Familie, frage zum Beispiel, was die Person dort gern macht oder wofür sie gebraucht wird." +
       "\nGib genau diese zwei Zeilen aus:\nREAKTION: <max. 8 Wörter, greift nur die letzte Antwort auf; sonst leer>\nFRAGE: <eine kurze Frage, ähnlich dem Beispiel, endet mit ?>\nWiederhole keine bisherige Frage." }
   ];
   let ctl = null;
