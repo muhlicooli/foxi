@@ -471,6 +471,7 @@ if (!SR && !canRecord) {
 }
 function recUiOn() {
   recording = true;
+  $("recBtn").disabled = false;
   $("recBtn").textContent = "Fertig!"; $("recBtn").classList.add("on");
   $("status").textContent = "Ich höre zu ...";
 }
@@ -613,15 +614,20 @@ function startSR() {
 }
 
  $("recBtn").onclick = () => {
-  if (busy) return;
   if (srRec) { try { srRec.stop(); } catch (e) {} return; }
-  if (mediaRec) {
+  if (mediaRec?.state === "recording") {
     busy = true;
     $("recBtn").disabled = true;
     $("status").textContent = "Aufnahme wird verarbeitet ...";
-    mediaRec.stop();
+    try { mediaRec.stop(); }
+    catch (error) {
+      busy = false;
+      $("recBtn").disabled = false;
+      $("status").textContent = "Die Aufnahme konnte nicht beendet werden: " + error.message;
+    }
     return;
   }
+  if (busy) return;
   if (useRecorder) { startRecorder(); return; }
   if (!SR) {
     $("status").textContent = "Dieser Browser unterstützt keine Spracheingabe. Bitte tippe deine Antwort.";
